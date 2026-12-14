@@ -1,0 +1,39 @@
+RESALE INTELLIGENCE - COORDINATED UPGRADE
+
+Replace these files in your existing project folder:
+- database.py
+- ebay_scanner.py
+- product_identifier.py
+- market_valuation.py (included unchanged from the uploaded project)
+- profit_calculator.py
+- main.py
+
+Add these new files:
+- opportunity_scoring.py
+- test_product_and_scoring.py
+- .env.example
+
+Replace the two test files:
+- test_profit_calculator.py
+- test_market_valuation.py
+
+Do not replace or delete resale_intelligence.db. The new database.py applies additive schema migrations to your existing database when the app starts.
+Do not replace .venv. Keep your existing Python virtual environment.
+Do not create a real .env until you have your eBay Developer keys. Copy .env.example to .env and enter keys locally; never send keys in chat.
+
+Run tests from the project folder (with .venv activated):
+python -m unittest -v test_profit_calculator test_market_valuation test_product_and_scoring
+
+Start the dashboard:
+python -m uvicorn main:app --reload
+
+Open http://127.0.0.1:8000/
+
+IMPORTANT LIMITATIONS
+- eBay Browse API discovers active listings only; it does not provide completed-sale evidence for these valuations.
+- A valuation requires at least three verified completed sales already stored in completed_sales.
+- Do not mark synthetic/test records as verified market sales.
+- The 13.5% selling fee is still a configurable provisional assumption, not a universal eBay fee.
+- Condition checks are based on listing text only; they do not physically test products or inspect photos.
+- Scanner only uses eBay's official Browse API. Other marketplaces are not scraped or automated by this upgrade.
+- Opportunity scores are heuristic ranking aids, not probabilities or guarantees.

@@ -1,0 +1,47 @@
+"""Transparent heuristic ranking; score is a ranking aid, not probability of profit."""
+
+
+def score_opportunity(profit_result, valuation=None, identity=None, condition=None,
+                      buy_min=15, buy_max=80):
+    valuation = valuation or {}
+    identity = identity or {}
+    condition = condition or {}
+    if not profit_result:
+        return {"score": 0, "rating": "UNRATED", "reasons": ["No resale estimate available."], "eligible": False}
+
+    profit = float(profit_result["net_profit"])
+    roi = float(profit_result["roi"])
+    score = 0.0
+    reasons = []
+    if profit >= 10:
+        score += min(30, 15 + (profit - 10) * 0.5)
+        reasons.append("Meets minimum profit target")
+    else:
+        reasons.append("Below £10 minimum profit")
+    if roi >= 20:
+        score += min(25, 15 + (roi - 20) * 0.25)
+        reasons.append("Meets minimum ROI target")
+    else:
+        reasons.append("Below 20% minimum ROI")
+    confidence = float(valuation.get("confidence_score", 0) or 0)
+    score += confidence * 0.25
+    if valuation.get("valuation_available"):
+        reasons.append(f"Valuation based on {valuation.get('sales_count', 0)} verified sales")
+    else:
+        reasons.append("No verified completed-sale valuation")
+    identity_confidence = float(identity.get("confidence", 0) or 0)
+    score += identity_confidence * 10
+    risk = condition.get("risk_level", "Unknown")
+    score -= {"Low": 0, "Medium": 8, "High": 22}.get(risk, 10)
+    buy = float(profit_result.get("purchase_price", 0))
+    in_budget = buy_min <= buy <= buy_max
+    if in_budget:
+        score += 5
+        reasons.append("Within target purchase budget")
+    else:
+        reasons.append(f"Outside target £{buy_min:.0f}–£{buy_max:.0f} purchase budget")
+    eligible = (profit_result.get("recommended", False) and valuation.get("valuation_available", False)
+                and in_budget and risk != "High")
+    score = round(max(0, min(100, score)), 1)
+    rating = "STRONG" if eligible and score >= 75 else ("REVIEW" if score >= 45 else "PASS")
+    return {"score": score, "rating": rating, "reasons": reasons, "eligible": eligible}

@@ -1,0 +1,67 @@
+"""Conservative rule-based product and condition assessment for resale listings."""
+import re
+
+CATEGORY_RULES = [
+    ("Power Tools", ("drill", "impact driver", "angle grinder", "circular saw", "jigsaw", "sander", "dewalt", "makita", "milwaukee", "festool", "bosch professional")),
+    ("Hand Tools", ("spanner", "socket set", "ratchet", "torque wrench", "pliers", "screwdriver set", "tool kit")),
+    ("Collectibles", ("lego", "technics", "trading card", "pokemon", "action figure", "diecast", "model railway")),
+    ("Games Consoles", ("playstation", "ps5", "ps4", "xbox", "nintendo switch", "steam deck")),
+    ("Cameras", ("camera body", "mirrorless camera", "dslr", "canon eos", "nikon z", "sony alpha", "lens")),
+    ("Audio", ("headphones", "earbuds", "speaker", "soundbar", "amplifier", "turntable", "hifi")),
+    ("Computers", ("laptop", "notebook", "macbook", "chromebook", "mini pc", "desktop pc", "thinkcentre", "optiplex")),
+    ("Computer Components", ("graphics card", "gpu", "geforce", "radeon", "processor", "cpu", "ryzen", "intel core", "ddr4", "ddr5", "ram", "ssd", "nvme", "hard drive")),
+    ("Phones and Tablets", ("iphone", "smartphone", "galaxy s", "pixel phone", "ipad", "tablet", "galaxy tab")),
+    ("Networking", ("router", "mesh wifi", "access point", "network switch", "nas drive")),
+    ("Home Appliances", ("coffee machine", "espresso machine", "vacuum", "dyson", "air fryer", "stand mixer", "kitchenaid", "food processor")),
+    ("Garden Equipment", ("lawn mower", "strimmer", "chainsaw", "hedge trimmer", "pressure washer", "leaf blower")),
+    ("Bicycles and Fitness", ("bicycle", "mountain bike", "road bike", "turbo trainer", "treadmill", "rowing machine", "dumbbell")),
+    ("Musical Instruments", ("guitar", "bass guitar", "keyboard piano", "digital piano", "drum kit", "synthesizer")),
+    ("Baby and Kids", ("buggy", "pushchair", "stroller", "high chair", "car seat", "pram")),
+]
+
+BRANDS = (
+    "Acer", "AMD", "Apple", "Asus", "Bosch", "Canon", "Corsair", "Crucial", "DeWalt", "Dell", "Dyson", "Festool", "Garmin", "Gigabyte", "Google", "HP", "Intel", "JBL", "KitchenAid", "Kingston", "LEGO", "Lenovo", "Logitech", "Makita", "Microsoft", "Milwaukee", "MSI", "Nikon", "Nvidia", "Razer", "Samsung", "Seagate", "Sony", "Stanley", "Stihl", "Western Digital", "WD", "Xiaomi", "Yamaha",
+)
+MODEL_PATTERNS = (
+    re.compile(r"\b(?:Ryzen\s+[3579]\s*)\d{4,5}[A-Z]{0,2}\b", re.I),
+    re.compile(r"\b(?:Core\s+)?i[3579][\s-]?\d{4,5}[A-Z]{0,2}\b", re.I),
+    re.compile(r"\b(?:RTX|GTX)\s?\d{3,4}(?:\s?(?:TI|SUPER))?\b", re.I),
+    re.compile(r"\b(?:DCD|DCH|DCF|DTD|DCS)\d{3,4}\b", re.I),
+    re.compile(r"\b(?:980\s?PRO|990\s?PRO|SN\d{3,4}[A-Z]?|KC\d{4}|MX\d{3,4})\b", re.I),
+    re.compile(r"\b(?:ThinkCentre|OptiPlex|EliteDesk)\s+[A-Z]?\d{3,4}[A-Z]?\b", re.I),
+    re.compile(r"\biPhone\s+\d{1,2}(?:\s+(?:Pro\s?Max|Pro|Plus|Mini))?\b", re.I),
+    re.compile(r"\bPlayStation\s?[45](?:\s+Pro)?\b", re.I),
+)
+RISK_TERMS = {
+    "for parts": "Listed for parts or repair", "spares or repair": "Listed for parts or repair",
+    "untested": "Function not confirmed", "faulty": "Seller reports a fault",
+    "not working": "Seller reports it does not work", "read description": "Check listing details carefully",
+    "no returns": "No returns stated", "cracked": "Possible physical damage",
+    "damaged": "Possible physical damage", "missing parts": "Parts may be missing",
+    "incomplete": "Check completeness", "does not power": "Power-on failure reported",
+    "collection only": "Collection required; resale logistics may be harder",
+}
+
+
+def identify_product(title, condition=""):
+    text = " ".join(part for part in (title or "", condition or "") if part)
+    normalized = text.casefold()
+    category = next((name for name, terms in CATEGORY_RULES if any(term in normalized for term in terms)), "Other / Unclassified")
+    brand = next((candidate for candidate in sorted(BRANDS, key=len, reverse=True)
+                  if re.search(rf"(?<![A-Za-z0-9]){re.escape(candidate)}(?![A-Za-z0-9])", text, re.I)), None)
+    model = next((re.sub(r"\s+", " ", match.group(0)).strip()
+                  for pattern in MODEL_PATTERNS if (match := pattern.search(text))), None)
+    confidence = 0.2 + (0.35 if category != "Other / Unclassified" else 0) + (0.2 if brand else 0) + (0.25 if model else 0)
+    flags = [message for term, message in RISK_TERMS.items() if term in normalized]
+    return {"brand": brand, "model": model, "category": category,
+            "confidence": round(min(confidence, 1.0), 2), "risk_flags": flags}
+
+
+def assess_condition(condition="", title=""):
+    """Return a conservative condition risk; this is not image-based inspection."""
+    text = f"{condition or ''} {title or ''}".casefold()
+    flags = [message for term, message in RISK_TERMS.items() if term in text]
+    severe = any(term in text for term in ("for parts", "spares or repair", "faulty", "not working", "untested", "cracked", "damaged"))
+    level = "High" if severe else ("Medium" if flags else "Low")
+    return {"risk_level": level, "risk_flags": list(dict.fromkeys(flags)),
+            "condition_assessment": "Seller-described condition only; physical testing is still required."}

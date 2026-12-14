@@ -1,0 +1,59 @@
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import database
+from database import get_connection, initialise_database
+from market_valuation import get_market_valuation
+
+class MarketValuationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.original_path = database.DATABASE_PATH
+        database.DATABASE_PATH = Path(self.temp_dir.name) / "test.db"
+        initialise_database()
+        self.connection = get_connection()
+        cursor = self.connection.execute("INSERT INTO products (brand,model,category) VALUES ('TEST','Temporary','Test')")
+        self.product_id = cursor.lastrowid
+        self.connection.commit()
+
+    def tearDown(self):
+        self.connection.close()
+        database.DATABASE_PATH = self.original_path
+        self.temp_dir.cleanup()
+
+    def add_sales(self, prices, conditions=None, days_old=None, verified=1):
+        conditions = conditions or ["Used"] * len(prices)
+        days_old = days_old or [10] * len(prices)
+        now = datetime.now(timezone.utc)
+        for i, price in enumerate(prices):
+            self.connection.execute("""INSERT INTO completed_sales
+                (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+                VALUES (?,?,?,?,?,?,?,?)""",
+                (self.product_id,"eBay",f"Test sale {i}",price,conditions[i],(now-timedelta(days=days_old[i])).isoformat(),"Synthetic test",verified))
+        self.connection.commit()
+
+    def test_exact_condition(self):
+        self.add_sales([60,70,80]); result=get_market_valuation(self.product_id,"Used")
+        self.assertTrue(result["valuation_available"]); self.assertEqual(result["median_price"],70); self.assertEqual(result["exact_matches"],3)
+
+    def test_condition_adjustment(self):
+        self.add_sales([100,92,80],["New","Like new","Used"]); result=get_market_valuation(self.product_id,"Used")
+        self.assertTrue(result["valuation_available"]); self.assertEqual(result["median_price"],80); self.assertEqual(result["adjusted_matches"],2)
+
+    def test_outlier_removal(self):
+        self.add_sales([60,70,80,70,1000]); result=get_market_valuation(self.product_id,"Used")
+        self.assertTrue(result["valuation_available"]); self.assertEqual(result["outliers_removed"],1)
+
+    def test_insufficient_sales(self):
+        self.add_sales([60,70]); self.assertFalse(get_market_valuation(self.product_id,"Used")["valuation_available"])
+
+    def test_old_sales_reduce_confidence(self):
+        self.add_sales([60,70,80],days_old=[250,260,270]); result=get_market_valuation(self.product_id,"Used")
+        self.assertEqual(result["freshness"],"stale"); self.assertEqual(result["recent_sales_count"],0)
+
+    def test_unverified_sales_ignored(self):
+        self.add_sales([60,70,80],verified=0); self.assertFalse(get_market_valuation(self.product_id,"Used")["valuation_available"])
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

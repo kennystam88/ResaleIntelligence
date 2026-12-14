@@ -1,0 +1,561 @@
+"""Resale Intelligence FastAPI dashboard and analysis pipeline."""
+
+import asyncio
+from contextlib import closing
+from html import escape
+
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+
+from database import get_connection, initialise_database
+from ebay_scanner import get_scanner_status, run_scanner_forever
+from ebay_notifications import router as ebay_notifications_router
+from market_valuation import get_market_valuation
+from opportunity_scoring import score_opportunity
+from product_identifier import assess_condition, identify_product
+from profit_calculator import calculate_max_purchase_price, calculate_profit
+
+app = FastAPI(
+    title="Resale Intelligence",
+    description="UK multi-category resale opportunity finder",
+    version="0.7.0"
+)
+
+# Register eBay Marketplace Account Deletion notification endpoints.
+app.include_router(ebay_notifications_router)
+
+
+DEMO_LISTINGS = [
+    ("DeWalt", "DCD796 Drill", "Power Tools", "eBay", 35, 65, "Used - Working"),
+    ("LEGO", "Technic Set", "Collectibles", "Facebook Marketplace", 40, 75, "Used - Complete"),
+    ("Canon", "EOS Camera", "Cameras", "Gumtree", 55, 95, "Used - Working"),
+]
+
+
+def save_demo_calculation(connection, listing_id, purchase_price, resale_price):
+    result = calculate_profit(purchase_price, resale_price)
+    maximum = calculate_max_purchase_price(resale_price)
+
+    values = (
+        resale_price,
+        result["selling_fees"],
+        result["postage"],
+        result["packaging"],
+        result["repairs"],
+        result["return_allowance"],
+        result["selling_fee_rate"],
+        result["net_profit"],
+        maximum
+    )
+
+    latest = connection.execute(
+        """
+        SELECT id FROM profit_calculations
+        WHERE listing_id=?
+        ORDER BY id DESC LIMIT 1
+        """,
+        (listing_id,)
+    ).fetchone()
+
+    if latest:
+        connection.execute(
+            """
+            UPDATE profit_calculations
+            SET estimated_resale_price=?,
+                marketplace_fees=?,
+                postage_cost=?,
+                packaging_cost=?,
+                repair_cost=?,
+                return_allowance=?,
+                selling_fee_rate=?,
+                net_profit=?,
+                maximum_purchase_price=?
+            WHERE id=?
+            """,
+            (*values, latest["id"])
+        )
+    else:
+        connection.execute(
+            """
+            INSERT INTO profit_calculations
+            (
+                listing_id,
+                estimated_resale_price,
+                marketplace_fees,
+                postage_cost,
+                packaging_cost,
+                repair_cost,
+                return_allowance,
+                selling_fee_rate,
+                net_profit,
+                maximum_purchase_price
+            )
+            VALUES (?,?,?,?,?,?,?,?,?,?)
+            """,
+            (listing_id, *values)
+        )
+
+
+def seed_demo_data():
+    with closing(get_connection()) as connection:
+
+        for brand, model, category, marketplace, buy, resale, condition in DEMO_LISTINGS:
+
+            title = f"{brand} {model}"
+
+            existing = connection.execute(
+                """
+                SELECT id FROM listings
+                WHERE marketplace=? AND title=? AND is_demo=1
+                """,
+                (marketplace, title)
+            ).fetchone()
+
+            if existing:
+                listing_id = existing["id"]
+
+            else:
+                product = connection.execute(
+                    """
+                    INSERT INTO products
+                    (brand,model,category,description)
+                    VALUES (?,?,?,?)
+                    """,
+                    (
+                        brand,
+                        model,
+                        category,
+                        "Fictional demonstration product; not a live opportunity"
+                    )
+                )
+
+                listing = connection.execute(
+                    """
+                    INSERT INTO listings
+                    (product_id,marketplace,title,purchase_price,condition,is_demo)
+                    VALUES (?,?,?,?,?,1)
+                    """,
+                    (product.lastrowid, marketplace, title, buy, condition)
+                )
+
+                listing_id = listing.lastrowid
+
+                connection.execute(
+                    """
+                    INSERT INTO analysis_results
+                    (listing_id,confidence_score,risk_level,risk_notes,recommendation)
+                    VALUES (?,?,?,?,?)
+                    """,
+                    (
+                        listing_id,
+                        0,
+                        "Unknown",
+                        "Fictional demonstration record",
+                        "DEMO ONLY"
+                    )
+                )
+
+            save_demo_calculation(connection, listing_id, buy, resale)
+
+        connection.commit()
+
+
+@app.on_event("startup")
+async def startup():
+    initialise_database()
+    seed_demo_data()
+    app.state.scanner_task = asyncio.create_task(run_scanner_forever())
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    task = getattr(app.state, "scanner_task", None)
+
+    if task:
+        task.cancel()
+
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok", "application": "Resale Intelligence"}
+
+
+@app.get("/scanner/status")
+def scanner_status():
+    return get_scanner_status()
+
+
+def build_opportunities():
+
+    with closing(get_connection()) as connection:
+
+        listings = connection.execute(
+            """
+            SELECT
+                l.id,
+                l.product_id,
+                l.title,
+                l.marketplace,
+                l.listing_url,
+                l.purchase_price,
+                l.condition,
+                l.is_demo,
+                p.category,
+                p.brand,
+                p.model,
+                pc.estimated_resale_price,
+                pc.postage_cost,
+                pc.packaging_cost,
+                pc.repair_cost,
+                pc.return_allowance,
+                pc.selling_fee_rate
+            FROM listings l
+            LEFT JOIN products p ON p.id=l.product_id
+            LEFT JOIN profit_calculations pc
+                ON pc.id=(
+                    SELECT MAX(pc2.id)
+                    FROM profit_calculations pc2
+                    WHERE pc2.listing_id=l.id
+                )
+            WHERE l.listing_status='active'
+            ORDER BY l.id DESC
+            """
+        ).fetchall()
+
+        result_rows = []
+
+        for item in listings:
+
+            identity = identify_product(item["title"], item["condition"])
+            condition = assess_condition(item["condition"], item["title"])
+
+            valuation = (
+                get_market_valuation(item["product_id"], item["condition"])
+                if item["product_id"]
+                else {
+                    "valuation_available": False,
+                    "reason": "No product record"
+                }
+            )
+
+            resale = (
+                item["estimated_resale_price"]
+                if item["is_demo"]
+                else (
+                    valuation.get("median_price")
+                    if valuation.get("valuation_available")
+                    else None
+                )
+            )
+
+            if resale is None and item["is_demo"]:
+                resale = item["estimated_resale_price"]
+
+            profit = None
+            maximum_buy = None
+            scoring_valuation = valuation
+
+            if item["is_demo"] and resale is not None:
+                scoring_valuation = {
+                    "valuation_available": False,
+                    "confidence_score": 0,
+                    "sales_count": 0
+                }
+
+            if resale is not None:
+
+                fee_rate = (
+                    item["selling_fee_rate"]
+                    if item["selling_fee_rate"] is not None
+                    else 0.135
+                )
+
+                profit = calculate_profit(
+                    purchase_price=float(item["purchase_price"] or 0),
+                    resale_price=float(resale),
+                    selling_fee_rate=float(fee_rate),
+                    postage_cost=(
+                        4.50
+                        if item["postage_cost"] is None
+                        else float(item["postage_cost"])
+                    ),
+                    packaging_cost=(
+                        0.50
+                        if item["packaging_cost"] is None
+                        else float(item["packaging_cost"])
+                    ),
+                    repair_cost=float(item["repair_cost"] or 0),
+                    return_allowance=float(item["return_allowance"] or 0)
+                )
+
+                maximum_buy = calculate_max_purchase_price(
+                    float(resale),
+                    selling_fee_rate=float(fee_rate),
+                    postage_cost=(
+                        4.50
+                        if item["postage_cost"] is None
+                        else float(item["postage_cost"])
+                    ),
+                    packaging_cost=(
+                        0.50
+                        if item["packaging_cost"] is None
+                        else float(item["packaging_cost"])
+                    ),
+                    repair_cost=float(item["repair_cost"] or 0),
+                    return_allowance=float(item["return_allowance"] or 0)
+                )
+
+            score = score_opportunity(
+                profit,
+                scoring_valuation,
+                identity,
+                condition,
+                buy_min=15,
+                buy_max=80
+            )
+
+            if item["is_demo"]:
+                score.update(
+                    rating="DEMO",
+                    eligible=False,
+                    reasons=[
+                        "Fictional demonstration listing; not a real opportunity."
+                    ]
+                )
+
+            result_rows.append({
+                "item": item,
+                "identity": identity,
+                "condition": condition,
+                "valuation": valuation,
+                "resale": resale,
+                "profit": profit,
+                "maximum_buy": maximum_buy,
+                "score": score
+            })
+
+        return result_rows
+
+
+@app.get("/api/opportunities")
+def opportunities_api():
+
+    output = []
+
+    for row in build_opportunities():
+
+        item = row["item"]
+        profit = row["profit"]
+        valuation = row["valuation"]
+        score = row["score"]
+
+        output.append({
+            "listing_id": item["id"],
+            "title": item["title"],
+            "marketplace": item["marketplace"],
+            "purchase_price": item["purchase_price"],
+            "resale_estimate": row["resale"],
+            "valuation": valuation,
+            "net_profit": profit["net_profit"] if profit else None,
+            "roi": profit["roi"] if profit else None,
+            "maximum_buy": row["maximum_buy"],
+            "opportunity_score": score["score"],
+            "rating": score["rating"],
+            "eligible": score["eligible"],
+            "demo": bool(item["is_demo"])
+        })
+
+    return output
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard():
+
+    opportunities = build_opportunities()
+    status = get_scanner_status()
+
+    real_count = sum(
+        1 for r in opportunities if not r["item"]["is_demo"]
+    )
+
+    demo_count = len(opportunities) - real_count
+
+    scored = [r for r in opportunities if r["profit"]]
+
+    estimated_profit = sum(
+        r["profit"]["net_profit"]
+        for r in scored
+        if not r["item"]["is_demo"]
+    )
+
+    awaiting = sum(
+        1 for r in opportunities if r["resale"] is None
+    )
+
+    table_rows = []
+
+    for row in opportunities:
+
+        item = row["item"]
+        valuation = row["valuation"]
+        profit = row["profit"]
+        condition = row["condition"]
+        score = row["score"]
+
+        resale = (
+            f"£{row['resale']:.2f}"
+            if row["resale"] is not None
+            else "No verified valuation"
+        )
+
+        buy = float(item["purchase_price"] or 0)
+
+        net = (
+            f"£{profit['net_profit']:.2f}"
+            if profit
+            else "—"
+        )
+
+        roi = (
+            f"{profit['roi']:.1f}%"
+            if profit
+            else "—"
+        )
+
+        maximum = (
+            f"£{row['maximum_buy']:.2f}"
+            if row["maximum_buy"] is not None
+            else "—"
+        )
+
+        evidence = (
+            "DEMO DATA"
+            if item["is_demo"]
+            else (
+                f"{valuation.get('sales_count')} verified sales · "
+                f"{valuation.get('freshness')}"
+                if valuation.get("valuation_available")
+                else "No verified sold data"
+            )
+        )
+
+        risk = condition["risk_level"]
+        reasons = "; ".join(score["reasons"])
+
+        table_rows.append(
+            "<tr>"
+            f"<td>{escape(item['title'] or '')}"
+            f"<small>{escape(item['marketplace'] or '')}</small></td>"
+            f"<td>{escape(item['category'] or row['identity']['category'] or '')}</td>"
+            f"<td>£{buy:.2f}</td>"
+            f"<td>{resale}<small>{escape(evidence)}</small></td>"
+            f"<td>{net}</td>"
+            f"<td>{roi}</td>"
+            f"<td>{maximum}</td>"
+            f"<td>{score['score']:.0f}/100 · {escape(score['rating'])}"
+            f"<small>{escape(reasons)}</small></td>"
+            f"<td>{escape(risk)}"
+            f"<small>{escape('; '.join(condition['risk_flags']) or 'No title/condition flags')}</small></td>"
+            "</tr>"
+        )
+
+    if not table_rows:
+        table_rows.append(
+            '<tr><td colspan="9">No listings yet. '
+            'Configure eBay API credentials to begin discovery.</td></tr>'
+        )
+
+    if not status["configured"]:
+        scanner_message = (
+            "Scanner waiting for eBay API credentials. "
+            "No live listings are being collected."
+        )
+
+    elif status["last_error"]:
+        scanner_message = f"Scanner error: {status['last_error']}"
+
+    else:
+        scanner_message = (
+            f"eBay scanner configured · last scan added "
+            f"{status['last_added']} listings · target buy price "
+            f"£{status['min_price']:.0f}–£{status['max_price']:.0f}."
+        )
+
+    html = f"""<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resale Intelligence</title>
+<style>
+*{{box-sizing:border-box}}
+body{{margin:0;background:#101827;color:#f8fafc;font:14px Arial,sans-serif}}
+header{{background:#172338;padding:24px 32px;font-size:24px;font-weight:bold}}
+main{{padding:28px 32px}}
+.notice{{background:#493b19;color:#ffe39a;padding:14px 16px;border-radius:8px;margin-bottom:16px}}
+.cards{{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:16px;margin:22px 0 30px}}
+.card{{background:#1e293b;padding:20px;border-radius:9px}}
+.card h3{{color:#aab4c2;font-size:12px;margin:0 0 12px}}
+.value{{font-size:27px;font-weight:bold}}
+.table-wrap{{overflow-x:auto;background:#1e293b;border-radius:9px}}
+table{{width:100%;border-collapse:collapse;min-width:1050px}}
+th,td{{padding:13px;text-align:left;border-bottom:1px solid #374151;vertical-align:top}}
+th{{color:#aab4c2;font-size:12px}}
+td small{{display:block;color:#9ca3af;margin-top:5px;max-width:260px;line-height:1.35}}
+.sub{{color:#9ca3af;margin:0 0 15px}}
+.foot{{color:#9ca3af;margin-top:20px;line-height:1.5}}
+@media(max-width:800px){{main{{padding:18px}}.cards{{grid-template-columns:repeat(2,1fr)}}}}
+@media(max-width:480px){{.cards{{grid-template-columns:1fr}}}}
+</style>
+</head>
+<body>
+<header>RESALE INTELLIGENCE</header>
+<main>
+<div class="notice">{escape(scanner_message)}</div>
+<div class="notice">
+Market valuation requires at least 3 verified completed sales.
+The app currently does not obtain sold-price data automatically
+through the Browse API. No asking price is treated as a sold price.
+</div>
+<h2>Overview</h2>
+<div class="cards">
+<div class="card"><h3>Listings tracked</h3><div class="value">{len(opportunities)}</div></div>
+<div class="card"><h3>Live listings</h3><div class="value">{real_count}</div></div>
+<div class="card"><h3>Demo listings</h3><div class="value">{demo_count}</div></div>
+<div class="card"><h3>Live estimated profit total</h3><div class="value">£{estimated_profit:.2f}</div></div>
+</div>
+<h2>Opportunity assessment</h2>
+<p class="sub">
+Target buy price: £15–£80 · Minimum net profit: £10 ·
+Minimum ROI: 20% · Scores are heuristic rankings, not guarantees.
+</p>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Listing</th><th>Category</th><th>Buy price</th>
+<th>Resale estimate / evidence</th><th>Net profit</th>
+<th>ROI</th><th>Maximum buy</th>
+<th>Score</th><th>Risk</th>
+</tr>
+</thead>
+<tbody>
+{''.join(table_rows)}
+</tbody>
+</table>
+</div>
+<div class="foot">
+Resale Intelligence is an opportunity-screening tool. Verify item condition,
+sold-price evidence, fees and postage before purchasing. Demo records are
+fictional and are excluded from live opportunity counts and recommendations.
+</div>
+</main>
+</body>
+</html>"""
+    return HTMLResponse(content=html)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8000)
