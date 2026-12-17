@@ -2,35 +2,29 @@ services:
   - type: web
     name: resale-intelligence
     runtime: python
-    plan: starter
+    plan: free
+
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+
     healthCheckPath: /health
     autoDeploy: true
-    disk:
-      name: resale-intelligence-data
-      mountPath: /var/data
-      sizeGB: 1
+
     envVars:
-      - key: DATABASE_PATH
-        value: /var/data/resale_intelligence.db
       - key: PYTHON_VERSION
         value: 3.12.8
+
       - key: EBAY_ENVIRONMENT
         value: production
+
       - key: EBAY_MARKETPLACE_ID
         value: EBAY_GB
+
       - key: EBAY_MIN_PRICE_GBP
         value: "15"
+
       - key: EBAY_MAX_PRICE_GBP
         value: "80"
+
       - key: EBAY_SCAN_INTERVAL_SECONDS
         value: "900"
-      - key: EBAY_CLIENT_ID
-        sync: false
-      - key: EBAY_CLIENT_SECRET
-        sync: false
-      - key: EBAY_NOTIFICATION_ENDPOINT
-        sync: false
-      - key: EBAY_NOTIFICATION_VERIFICATION_TOKEN
-        sync: false
