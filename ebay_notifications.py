@@ -90,6 +90,7 @@ async def ebay_notification_challenge(challenge_code: str | None = None):
 def _oauth_access_token() -> str:
     client_id = _required_setting("EBAY_CLIENT_ID")
     client_secret = _required_setting("EBAY_CLIENT_SECRET")
+
     credentials = base64.b64encode(
         f"{client_id}:{client_secret}".encode("utf-8")
     ).decode("ascii")
@@ -125,6 +126,7 @@ def _oauth_access_token() -> str:
     if not access_token:
         logger.error("eBay OAuth response did not contain an access token.")
         raise RuntimeError("eBay OAuth response did not contain an access token.")
+
     return access_token
 
 
@@ -132,7 +134,9 @@ def _oauth_access_token() -> str:
 def _fetch_public_key(public_key_id: str) -> str:
     """Fetch and cache an eBay notification public key."""
     access_token = _oauth_access_token()
+
     url = PUBLIC_KEY_URL + urllib.parse.quote(public_key_id, safe="")
+
     request = urllib.request.Request(
         url,
         headers={
@@ -141,6 +145,7 @@ def _fetch_public_key(public_key_id: str) -> str:
         },
         method="GET",
     )
+
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
             key_data = json.loads(response.read().decode("utf-8"))
@@ -158,6 +163,7 @@ def _fetch_public_key(public_key_id: str) -> str:
         ) from exc
 
     public_key = key_data.get("key") or key_data.get("publicKey")
+
     if not public_key or not isinstance(public_key, str):
         logger.error("eBay public-key response contained no usable key.")
         raise RuntimeError(
@@ -180,6 +186,7 @@ def _load_public_key(public_key_text: str):
         ) from exc
 
     key_bytes = public_key_text.encode("utf-8")
+
     if "BEGIN PUBLIC KEY" not in public_key_text:
         try:
             key_bytes = base64.b64decode(public_key_text, validate=True)
@@ -199,58 +206,80 @@ def _verify_ebay_signature(
     raw_body: bytes, signature_header: str | None
 ) -> bool:
     """Validate eBay's ECC signature and log only safe diagnostic details."""
+
     stage = "checking_signature_header"
 
     try:
         if not signature_header:
-            logger.warning("eBay signature verification failed: missing signature header")
+            logger.warning(
+                "eBay signature verification failed: missing signature header"
+            )
             return False
 
         stage = "decoding_signature_header"
+
         decoded = base64.b64decode(signature_header, validate=True)
         signature_info = json.loads(decoded.decode("utf-8"))
 
         stage = "reading_signature_metadata"
+
         key_id = signature_info.get("kid") or signature_info.get("keyId")
         signature_b64 = signature_info.get("signature")
+
         algorithm = str(signature_info.get("alg", "ecdsa")).lower()
         digest = str(signature_info.get("digest", "SHA256")).upper()
 
         if not key_id or not signature_b64:
             logger.warning(
-                "eBay signature verification failed: signature metadata missing key ID or signature"
+                "eBay signature verification failed: "
+                "signature metadata missing key ID or signature"
             )
             return False
 
         if algorithm not in {"ecdsa", "ec"} or digest != "SHA256":
             logger.warning(
-                "eBay signature verification failed: unsupported algorithm or digest"
+                "eBay signature verification failed: unsupported algorithm "
+                "or digest. Received alg=%r, digest=%r",
+                algorithm,
+                digest,
             )
             return False
 
         stage = "refreshing_public_key_cache"
+
         global _last_key_cache_clear
+
         now = time.monotonic()
+
         if now - _last_key_cache_clear > 3600:
             _fetch_public_key.cache_clear()
             _last_key_cache_clear = now
 
         stage = "retrieving_public_key"
+
         public_key_text = _fetch_public_key(str(key_id))
 
         stage = "loading_public_key"
+
         public_key = _load_public_key(public_key_text)
 
         stage = "decoding_signature"
+
         from cryptography.hazmat.primitives import hashes
         from cryptography.hazmat.primitives.asymmetric import ec
 
         signature = base64.b64decode(signature_b64, validate=True)
 
         stage = "verifying_signature"
-        public_key.verify(signature, raw_body, ec.ECDSA(hashes.SHA256()))
+
+        public_key.verify(
+            signature,
+            raw_body,
+            ec.ECDSA(hashes.SHA256()),
+        )
 
         logger.info("eBay notification signature verification succeeded.")
+
         return True
 
     except Exception as exc:
@@ -263,9 +292,15 @@ def _verify_ebay_signature(
         return False
 
 
-def _record_notification(notification_id: str, topic: str, status: str) -> None:
+def _record_notification(
+    notification_id: str,
+    topic: str,
+    status: str,
+) -> None:
     """Persist a minimal audit record; do not store eBay user identifiers/tokens."""
+
     connection = get_connection()
+
     try:
         connection.execute(
             """
@@ -280,7 +315,9 @@ def _record_notification(notification_id: str, topic: str, status: str) -> None:
                 status,
             ),
         )
+
         connection.commit()
+
     finally:
         connection.close()
 
@@ -288,50 +325,69 @@ def _record_notification(notification_id: str, topic: str, status: str) -> None:
 @router.post("/ebay/notifications")
 async def receive_ebay_notification(
     request: Request,
-    x_ebay_signature: str | None = Header(default=None, alias="X-EBAY-SIGNATURE"),
+    x_ebay_signature: str | None = Header(
+        default=None,
+        alias="X-EBAY-SIGNATURE",
+    ),
 ):
     """Acknowledge only notifications whose eBay signature validates."""
+
     raw_body = await request.body()
 
     if not _verify_ebay_signature(raw_body, x_ebay_signature):
         logger.warning(
             "Rejected eBay notification with HTTP 412 after signature verification failed."
         )
+
         raise HTTPException(
-            status_code=412, detail="Invalid eBay notification signature"
+            status_code=412,
+            detail="Invalid eBay notification signature",
         )
 
     try:
         payload: dict[str, Any] = json.loads(raw_body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise HTTPException(status_code=400, detail="Invalid JSON notification") from exc
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid JSON notification",
+        ) from exc
 
     metadata = payload.get("metadata") or {}
     notification = payload.get("notification") or {}
+
     topic = metadata.get("topic")
     notification_id = notification.get("notificationId")
 
     if not isinstance(topic, str) or not isinstance(notification_id, str):
         raise HTTPException(
-            status_code=400, detail="Notification is missing required fields"
+            status_code=400,
+            detail="Notification is missing required fields",
         )
 
     if topic != "MARKETPLACE_ACCOUNT_DELETION":
-        raise HTTPException(status_code=400, detail="Unsupported notification topic")
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported notification topic",
+        )
 
     # Resale Intelligence does not currently store eBay buyer account profiles,
     # usernames or EIAS tokens. Keep only a minimal audit trail.
     try:
         _record_notification(
-            notification_id, topic, "acknowledged_no_buyer_data_stored"
+            notification_id,
+            topic,
+            "acknowledged_no_buyer_data_stored",
         )
+
     except Exception as exc:
         logger.error(
             "Could not persist eBay notification audit record (%s)",
             type(exc).__name__,
         )
+
         raise HTTPException(
-            status_code=500, detail="Could not record notification"
+            status_code=500,
+            detail="Could not record notification",
         ) from exc
 
     return Response(status_code=204)
