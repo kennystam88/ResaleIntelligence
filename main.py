@@ -1,6 +1,9 @@
 """Resale Intelligence FastAPI dashboard and analysis pipeline."""
 
 import asyncio
+import logging
+import os
+from urllib.parse import urlsplit
 from contextlib import closing
 from html import escape
 
@@ -15,6 +18,9 @@ from market_valuation import get_market_valuation
 from opportunity_scoring import score_opportunity
 from product_identifier import assess_condition, identify_product
 from profit_calculator import calculate_max_purchase_price, calculate_profit
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("resale_intelligence")
 
 app = FastAPI(
     title="Resale Intelligence",
@@ -164,8 +170,31 @@ def seed_demo_data():
 
 @app.on_event("startup")
 async def startup():
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if database_url:
+        parsed = urlsplit(database_url)
+        logger.info(
+            "DATABASE_DIAGNOSTIC backend=postgresql host=%s database=%s",
+            parsed.hostname or "unknown",
+            (parsed.path or "").lstrip("/") or "unknown",
+        )
+    else:
+        logger.warning("DATABASE_DIAGNOSTIC backend=sqlite DATABASE_URL_is_missing_or_empty")
+
     initialise_database()
     seed_demo_data()
+
+    with closing(get_connection()) as connection:
+        counts = {}
+        for table in (
+            "products", "listings", "price_benchmarks", "completed_sales",
+            "profit_calculations", "analysis_results", "ebay_notifications",
+        ):
+            counts[table] = connection.execute(
+                f"SELECT COUNT(*) AS count FROM {table}"
+            ).fetchone()["count"]
+        logger.info("DATABASE_DIAGNOSTIC startup_seed_complete row_counts=%s", counts)
+
     app.state.scanner_task = asyncio.create_task(run_scanner_forever())
 
 
