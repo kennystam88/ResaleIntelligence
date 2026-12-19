@@ -46,10 +46,28 @@ class ProductAndScoringTests(unittest.TestCase):
     def test_three_sales_are_review_not_buy_eligible(self):
         profit = {"net_profit": 180, "roi": 600, "purchase_price": 27, "recommended": True}
         identity = {"confidence": .9, "is_resale_item": True}
-        valuation = {"valuation_available": True, "confidence_score": 60, "sales_count": 3}
+        valuation = {"valuation_available": True, "confidence_score": 60, "sales_count": 3,
+                     "freshness": "recent", "recent_sales_count": 3}
         score = score_opportunity(profit, valuation, identity, {"risk_level": "Low"})
         self.assertFalse(score["eligible"])
         self.assertEqual(score["rating"], "REVIEW")
+
+    def test_stale_sales_cannot_be_buy_eligible(self):
+        profit = {"net_profit": 180, "roi": 600, "purchase_price": 27, "recommended": True}
+        identity = {"confidence": .9, "is_resale_item": True}
+        valuation = {"valuation_available": True, "confidence_score": 90, "sales_count": 6,
+                     "freshness": "stale", "recent_sales_count": 0}
+        score = score_opportunity(profit, valuation, identity, {"risk_level": "Low"})
+        self.assertFalse(score["eligible"])
+        self.assertIn("Insufficient recent evidence for a buy recommendation: require at least 3 completed sales within the last 90 days", score["reasons"])
+
+    def test_three_recent_sales_and_four_total_sales_can_be_eligible(self):
+        profit = {"net_profit": 20, "roi": 30, "purchase_price": 30, "recommended": True}
+        identity = {"confidence": .9, "is_resale_item": True}
+        valuation = {"valuation_available": True, "confidence_score": 90, "sales_count": 4,
+                     "freshness": "recent", "recent_sales_count": 3}
+        score = score_opportunity(profit, valuation, identity, {"risk_level": "Low"})
+        self.assertTrue(score["eligible"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
