@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from contextlib import closing
 from statistics import median
 
 from database import get_connection
@@ -243,7 +244,7 @@ def get_market_valuations(requests):
         return {}
 
     placeholders = ",".join("?" for _ in product_ids)
-    with get_connection() as connection:
+    with closing(get_connection()) as connection:
         products = connection.execute(
             f"SELECT id, brand, model FROM products WHERE id IN ({placeholders})",
             tuple(product_ids),
