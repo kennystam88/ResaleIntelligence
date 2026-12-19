@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 from fastapi import APIRouter, Header, HTTPException, Query
 
 from database import get_connection
+from product_matching import title_matches_product
 
 router = APIRouter(prefix="/api/admin/sold-comps", tags=["Sold-comparable data"])
 BASE_URL = "https://www.soldcomps.io/v1/sold"
@@ -134,6 +135,8 @@ def sync_product_sales(
             reason = None
             if flags:
                 reason = "provider_flagged_sale"
+            elif not title_matches_product(title, brand, model):
+                reason = "product_model_mismatch"
             elif not title or not sale_id or not condition:
                 reason = "missing_title_item_id_or_condition"
             elif not url.startswith("https://www.ebay."):
