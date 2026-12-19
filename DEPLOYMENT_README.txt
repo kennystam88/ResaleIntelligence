@@ -1,47 +1,87 @@
-RESALE INTELLIGENCE - DEPLOYMENT PREPARATION
+RESALE INTELLIGENCE — CURRENT DEPLOYMENT NOTES
+================================================
 
-WHAT CHANGED
-- Added requirements.txt for the Python runtime dependencies.
-- Added render.yaml for a Render web service with a persistent 1 GB disk.
-- Added /health for deployment health checks.
-- Made the SQLite database path configurable through DATABASE_PATH.
-- Updated .env.example with the required environment-variable names.
-- Added .gitignore to keep credentials, virtual environments and databases out of Git.
-- Added scanner-side .env loading for consistent local configuration.
+LIVE APPLICATION
+Public URL: https://resale-intelligence-vqjp.onrender.com
+Health check: /health
+API documentation: /docs
+GitHub repository: kennystam88/ResaleIntelligence (main branch)
 
-LOCAL SAFETY
-- Keep your existing .env, .venv and resale_intelligence.db.
-- Do not overwrite or upload your real .env.
-- Do not replace your local database with a new empty database.
-- The default database path remains beside database.py, so your existing local database is retained.
+CURRENT CAPABILITIES
+- Collects active UK eBay listings through the official eBay Browse API.
+- Applies the £15–£80 total acquisition-price filter (including quoted shipping).
+- Refreshes the stored price/title/condition when a previously found listing is seen again.
+- Identifies product categories and a limited set of brands/models.
+- Calculates resale economics only when a verified completed-sale valuation exists.
+- Requires at least 3 verified comparable completed sales before producing a market valuation.
+- Provides an authenticated manual completed-sale import and CSV export.
+- Does not scrape eBay or treat active asking prices as sold prices.
 
-LOCAL TESTS
-Run from the project directory:
-  .\\.venv\\Scripts\\python.exe -m unittest -v test_profit_calculator test_market_valuation test_product_and_scoring
+IMPORTANT LIMITATION
+The public eBay Browse API returns active listings, not completed-sale history. eBay's Marketplace Insights API is restricted and is not generally available to new developers. Until an approved sold-data provider is available, completed-sale evidence must be entered manually. Do not enter asking prices as completed sales.
 
-LOCAL START
-  .\\.venv\\Scripts\\python.exe -m uvicorn main:app --reload
+MANUAL COMPLETED-SALE IMPORT
+1. In Render, open the Resale Intelligence service's Environment settings.
+2. Add RESALE_ADMIN_TOKEN with a long, unique random value. Do not put the value in GitHub or share it in chat.
+3. Save the environment change. Render will redeploy the service.
+4. Open https://resale-intelligence-vqjp.onrender.com/docs.
+5. Use GET /api/admin/products with the X-Admin-Token header to view existing product IDs.
+6. Use POST /api/admin/completed-sales to add one completed sale. The API creates the product record if the exact brand/model does not already exist.
+7. Supply the actual completed-sale evidence URL, sale date, sale price, condition, marketplace and exact brand/model. The endpoint accepts HTTPS evidence URLs only.
+8. Use GET /api/admin/completed-sales.csv with the same header to export the recorded sales as a backup.
 
-Then check:
-  http://127.0.0.1:8000/
-  http://127.0.0.1:8000/docs
-  http://127.0.0.1:8000/health
+The import endpoint marks a submitted record verified because the authorised operator is attesting that the linked page is a genuine completed sale for that exact model and condition. This is not automatic verification by eBay. Check the evidence yourself. Avoid bundles, parts-only sales, materially different variants and listings with unclear final prices. A sale should not be imported if the final sold price cannot be established.
 
-RENDER DEPLOYMENT
-1. Extract this ZIP into your existing project folder, replacing files when prompted.
-   Do NOT replace .env, .venv or resale_intelligence.db.
-2. Run the tests above and confirm they pass.
-3. Push the project to a PRIVATE GitHub repository. Check that .env is not staged or committed.
-4. In Render, create a new Blueprint and connect that private repository.
-5. Review render.yaml. It defines a Starter web service and a persistent disk mounted at /var/data.
-6. Add EBAY_CLIENT_ID and EBAY_CLIENT_SECRET as secret environment values in Render.
-7. Leave EBAY_NOTIFICATION_ENDPOINT and EBAY_NOTIFICATION_VERIFICATION_TOKEN unset until the public service URL is known and the appropriate eBay notification/exemption route has been confirmed.
-8. Deploy, then test the generated public /health URL and dashboard.
+API EXAMPLE
+Header:
+  X-Admin-Token: <your private RESALE_ADMIN_TOKEN>
 
-IMPORTANT LIMITATIONS / NOT YET DONE
-- No real eBay production API call is guaranteed by this package. The earlier 401 invalid_client must be retested after the eBay keyset/compliance status is resolved.
-- Browse API provides active listings, not completed-sale history. Do not treat asking prices as sold prices.
-- The notification endpoint's challenge response was tested locally only. Signature verification has not been validated against a real eBay-signed notification.
-- The current notification handler records a minimal audit row; it does not implement account-data deletion. Do not subscribe to Marketplace Account Deletion notifications until eBay confirms the applicable exemption/requirements and the handling logic is addressed if required.
-- This is a single-instance deployment configuration. Do not scale the web service horizontally while using SQLite.
-- Render Starter plus persistent disk is a paid service. Confirm current pricing in Render before creating it.
+POST body:
+{
+  "brand": "DeWalt",
+  "model": "DCD796",
+  "category": "Power Tools",
+  "marketplace": "eBay UK",
+  "title": "DeWalt DCD796 18V XR cordless drill body",
+  "sale_price": 52.00,
+  "postage_price": 4.50,
+  "condition": "Used - Working",
+  "sold_at": "2026-12-15T12:00:00Z",
+  "evidence_url": "https://www.ebay.co.uk/itm/REPLACE_WITH_REAL_COMPLETED_ITEM",
+  "external_sale_id": "REPLACE_WITH_REAL_ITEM_ID"
+}
+
+The example values are illustrative. Replace them with real completed-sale evidence; never submit the example as a real sale.
+
+DATA RETENTION / RENDER
+The current Render service is on the free plan and uses the local SQLite database. Render's free service filesystem is ephemeral: data can be lost when the service restarts, redeploys or is moved to another host. The CSV export endpoint provides a manual backup of completed-sale records, but it does not make the live database persistent. Do not treat the current free deployment as a durable data store.
+
+A persistent Render disk requires a paid service. Alternatively, a managed PostgreSQL database would require a planned database migration and a suitable provider. No paid upgrade or external database has been enabled. Before collecting a substantial verified-sales dataset, choose and configure durable storage.
+
+RENDER ENVIRONMENT VARIABLES
+Already required for live eBay scanning:
+- EBAY_CLIENT_ID
+- EBAY_CLIENT_SECRET
+- EBAY_ENVIRONMENT=production
+- EBAY_MARKETPLACE_ID=EBAY_GB
+- EBAY_MIN_PRICE_GBP=15
+- EBAY_MAX_PRICE_GBP=80
+- EBAY_SCAN_INTERVAL_SECONDS=900
+
+Optional:
+- EBAY_SEARCH_TERMS (comma-separated override for the built-in terms)
+- RESALE_ADMIN_TOKEN (required to enable protected manual sale import/export)
+
+Do not put credentials in GitHub. Keep .env, database files and secrets out of the repository.
+
+DEPLOYMENT
+The GitHub main branch is connected to Render auto-deploy. Commits to main trigger a deployment. After the coordinated development phase is complete, perform one structured verification pass using /health, /scanner/status, /api/opportunities and the protected admin endpoints. Intermediate testing has intentionally been deferred as requested.
+
+NOT YET IMPLEMENTED
+- Automatic completed-sale data acquisition.
+- Automatic ingestion from Gumtree, Facebook Marketplace or Vinted.
+- Durable database storage on the current free Render service.
+- Comprehensive product catalogue/variant matching.
+- Automatic identification of ended/removed eBay listings.
+- Image-based condition assessment or physical testing.
+- A guaranteed profit outcome; scores are heuristic screening aids only.
