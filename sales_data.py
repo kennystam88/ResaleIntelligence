@@ -12,7 +12,7 @@ import re
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Body, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -106,6 +106,61 @@ def export_completed_sales(x_admin_token: str | None = Header(default=None)):
         media_type="text/csv",
         headers={"Content-Disposition": 'attachment; filename="resale_completed_sales.csv"'}
     )
+
+
+@router.post("/completed-sales/import-csv")
+def import_completed_sales_csv(
+    csv_text: str = Body(..., media_type="text/csv"),
+    x_admin_token: str | None = Header(default=None)
+):
+    """Bulk-import evidenced sales from CSV; invalid rows are reported, not guessed."""
+    _authorise(x_admin_token)
+    if len(csv_text.encode("utf-8")) > 1_000_000:
+        raise HTTPException(status_code=413, detail="CSV import is limited to 1 MB.")
+    reader = csv.DictReader(io.StringIO(csv_text))
+    required = {
+        "brand", "model", "marketplace", "title", "sale_price",
+        "condition", "sold_at", "evidence_url"
+    }
+    if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
+        raise HTTPException(
+            status_code=422,
+            detail={"required_columns": sorted(required),
+                    "optional_columns": ["category", "postage_price", "external_sale_id"]}
+        )
+
+    imported = 0
+    rejected = []
+    for row_number, row in enumerate(reader, start=2):
+        if row_number > 1001:
+            rejected.append({"row": row_number, "error": "Maximum 1000 data rows per import."})
+            break
+        try:
+            sale = CompletedSaleInput(
+                brand=row.get("brand", ""),
+                model=row.get("model", ""),
+                category=row.get("category") or "Other / Unclassified",
+                marketplace=row.get("marketplace", ""),
+                title=row.get("title", ""),
+                sale_price=row.get("sale_price", ""),
+                postage_price=row.get("postage_price") or 0,
+                condition=row.get("condition", ""),
+                sold_at=row.get("sold_at", ""),
+                evidence_url=row.get("evidence_url", ""),
+                external_sale_id=row.get("external_sale_id") or None
+            )
+            add_completed_sale(sale, x_admin_token)
+            imported += 1
+        except (HTTPException, ValueError, TypeError) as error:
+            detail = error.detail if isinstance(error, HTTPException) else str(error)
+            rejected.append({"row": row_number, "error": str(detail)})
+
+    return {
+        "imported": imported,
+        "rejected": len(rejected),
+        "row_errors": rejected[:50],
+        "message": "Review every rejected row. Imported records are marked verified based on your evidence check."
+    }
 
 
 @router.post("/completed-sales", status_code=201)
