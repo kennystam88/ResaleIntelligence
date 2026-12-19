@@ -304,9 +304,10 @@ def _record_notification(
     try:
         connection.execute(
             """
-            INSERT OR IGNORE INTO ebay_notifications
+            INSERT INTO ebay_notifications
                 (notification_id, topic, received_at, processing_status)
             VALUES (?, ?, ?, ?)
+            ON CONFLICT (notification_id) DO NOTHING
             """,
             (
                 notification_id,
