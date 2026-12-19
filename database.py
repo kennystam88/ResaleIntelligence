@@ -208,9 +208,6 @@ def _initialise_postgres(connection):
             topic TEXT, received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             processing_status TEXT DEFAULT 'received'
         )""",
-        "ALTER TABLE listings ADD COLUMN IF NOT EXISTS is_demo INTEGER DEFAULT 0",
-        "ALTER TABLE profit_calculations ADD COLUMN IF NOT EXISTS return_allowance DOUBLE PRECISION DEFAULT 0",
-        "ALTER TABLE profit_calculations ADD COLUMN IF NOT EXISTS selling_fee_rate DOUBLE PRECISION DEFAULT 0.135",
         "CREATE INDEX IF NOT EXISTS idx_listings_listing_url ON listings(listing_url)",
         "CREATE INDEX IF NOT EXISTS idx_completed_sales_product_verified_date ON completed_sales(product_id, verified, sold_at)",
         "CREATE INDEX IF NOT EXISTS idx_completed_sales_evidence_url ON completed_sales(listing_url)",
@@ -218,6 +215,31 @@ def _initialise_postgres(connection):
     ]
     for statement in statements:
         connection.execute(statement)
+
+    # Avoid issuing ALTER TABLE on every boot. Even ADD COLUMN IF NOT EXISTS
+    # takes a strong table lock when the column already exists and can block
+    # deployment startup behind long-running readers.
+    existing_columns = {
+        (row["table_name"], row["column_name"])
+        for row in connection.execute(
+            """
+            SELECT table_name, column_name
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name IN ('listings', 'profit_calculations')
+            """
+        ).fetchall()
+    }
+    required_columns = (
+        ("listings", "is_demo", "INTEGER DEFAULT 0"),
+        ("profit_calculations", "return_allowance", "DOUBLE PRECISION DEFAULT 0"),
+        ("profit_calculations", "selling_fee_rate", "DOUBLE PRECISION DEFAULT 0.135"),
+    )
+    for table_name, column_name, definition in required_columns:
+        if (table_name, column_name) not in existing_columns:
+            connection.execute(
+                f"ALTER TABLE {table_name} ADD COLUMN {column_name} {definition}"
+            )
 
 
 def initialise_database():
