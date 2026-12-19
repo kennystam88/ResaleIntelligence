@@ -204,7 +204,7 @@ def add_completed_sale(
         duplicate = connection.execute(
             """SELECT id FROM completed_sales
                WHERE listing_url=? OR
-                     (? IS NOT NULL AND marketplace=? AND external_sale_id=?)
+                     (CAST(? AS TEXT) IS NOT NULL AND marketplace=? AND external_sale_id=?)
                LIMIT 1""",
             (sale.evidence_url, external_sale_id, marketplace, external_sale_id)
         ).fetchone()
