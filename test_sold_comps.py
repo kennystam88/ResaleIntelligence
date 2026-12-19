@@ -72,7 +72,7 @@ class SoldCompsImportTests(unittest.TestCase):
         self.assertEqual(result["sales_imported"], 1)
         self.assertEqual(result["sales_skipped"], 1)
         row = self.connection.execute(
-            "SELECT sale_price, postage_price, data_source, verified FROM completed_sales"
+            "SELECT sale_price, postage_price, condition, data_source, verified FROM completed_sales"
         ).fetchone()
         self.assertEqual(row["sale_price"], 45.0)
         self.assertEqual(row["postage_price"], 4.5)
