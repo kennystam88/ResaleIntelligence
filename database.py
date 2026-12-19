@@ -167,6 +167,10 @@ def initialise_database():
             "ON completed_sales(product_id, verified, sold_at)"
         )
         cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_completed_sales_evidence_url "
+            "ON completed_sales(listing_url)"
+        )
+        cursor.execute(
             "CREATE INDEX IF NOT EXISTS idx_listings_status_created "
             "ON listings(listing_status, created_at)"
         )
