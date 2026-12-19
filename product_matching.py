@@ -1,0 +1,50 @@
+"""Strict title-to-product matching for sold comparables."""
+import re
+
+
+# Common model-family suffixes that identify a different SKU/variant when
+# they immediately follow the requested model (e.g. iPhone 14 vs 14 Pro).
+_VARIANT_SUFFIXES = {
+    "pro", "plus", "max", "ultra", "mini", "fe", "lite",
+    "se", "promax", "fold", "flip", "air",
+}
+
+
+def _tokens(value):
+    return re.findall(r"[a-z0-9]+", str(value or "").lower())
+
+
+def _find_sequence(haystack, needle):
+    if not needle or len(needle) > len(haystack):
+        return None
+    for start in range(len(haystack) - len(needle) + 1):
+        if haystack[start:start + len(needle)] == needle:
+            return start
+    return None
+
+
+def title_matches_product(title, brand, model):
+    """Return True only when title contains brand + exact model family.
+
+    A different named variant immediately after the model is rejected. This
+    deliberately favours false negatives over mixing prices from different SKUs.
+    """
+    title_tokens = _tokens(title)
+    brand_tokens = _tokens(brand)
+    model_tokens = _tokens(model)
+
+    if not title_tokens or not model_tokens:
+        return False
+    if brand_tokens and _find_sequence(title_tokens, brand_tokens) is None:
+        return False
+
+    model_start = _find_sequence(title_tokens, model_tokens)
+    if model_start is None:
+        return False
+
+    suffix_index = model_start + len(model_tokens)
+    if suffix_index < len(title_tokens):
+        if title_tokens[suffix_index] in _VARIANT_SUFFIXES:
+            return False
+
+    return True
