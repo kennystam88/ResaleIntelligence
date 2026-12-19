@@ -149,9 +149,21 @@ def scan_once():
                 # Apply the target budget to the total acquisition cost, not just item price.
                 if not settings["min_price"] <= acquisition <= settings["max_price"]:
                     continue
-                if connection.execute("SELECT 1 FROM listings WHERE listing_url=?", (url,)).fetchone():
-                    continue
+                existing = connection.execute(
+                    "SELECT id FROM listings WHERE listing_url=?",
+                    (url,)
+                ).fetchone()
                 condition = item.get("condition") or "Unknown"
+                if existing:
+                    # Keep the stored acquisition figure current when a seller
+                    # changes the asking price or delivery charge.
+                    connection.execute(
+                        """UPDATE listings
+                           SET title=?, purchase_price=?, condition=?, listing_status='active'
+                           WHERE id=?""",
+                        (title, acquisition, condition, existing["id"])
+                    )
+                    continue
                 identity = identify_product(title, condition)
                 product_id = _get_or_create_product(connection, identity)
                 connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo) VALUES (?,?,?,?,?,?,0)",
