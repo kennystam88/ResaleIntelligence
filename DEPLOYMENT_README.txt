@@ -126,7 +126,7 @@ The GitHub main branch is connected to Render auto-deploy. Commits to main trigg
 
 LOCAL TEST SUITE
 Run from the project directory after dependencies are installed:
-  python -m unittest -v test_profit_calculator test_market_valuation test_product_and_scoring test_sales_data
+  python -m unittest -v test_profit_calculator test_market_valuation test_product_and_scoring test_sales_data test_database_backend
 
 
 NOT YET IMPLEMENTED
