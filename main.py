@@ -536,8 +536,9 @@ td small{{display:block;color:#9ca3af;margin-top:5px;max-width:260px;line-height
 <div class="notice">{escape(scanner_message)}</div>
 <div class="notice">
 Market valuation requires at least 3 verified completed sales.
-The app currently does not obtain sold-price data automatically
-through the Browse API. No asking price is treated as a sold price.
+The app does not obtain sold-price data automatically through the Browse API.
+Import genuine completed-sale evidence through the protected admin API in /docs.
+Never enter active asking prices as completed sales.
 </div>
 <h2>Overview</h2>
 <div class="cards">
@@ -569,7 +570,8 @@ Minimum ROI: 20% · Scores are heuristic rankings, not guarantees.
 </div>
 <div class="foot">
 Resale Intelligence is an opportunity-screening tool. Verify item condition,
-sold-price evidence, fees and postage before purchasing. Demo records are
+sold-price evidence, fees and postage before purchasing. Admin sale import/export
+requires RESALE_ADMIN_TOKEN. Demo records are
 fictional and are excluded from live opportunity counts and recommendations.
 </div>
 </main>
