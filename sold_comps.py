@@ -7,6 +7,7 @@ Only GBP sales with known prices and no provider exclusion flags are stored.
 import hmac
 import json
 import os
+from collections import Counter
 from contextlib import closing
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
@@ -96,12 +97,13 @@ def sync_product_sales(
 
     imported = 0
     skipped = 0
+    skip_reasons = Counter()
     with closing(get_connection()) as connection:
         for sale in payload.get("items") or []:
             flags = sale.get("flags") or []
-            sold_price = (sale.get("sold_price") or {})
+            sold_price = sale.get("sold_price") or {}
             shipping = sale.get("shipping") or {}
-            url = (sale.get("url") or "").strip()
+            url = str(sale.get("url") or "").strip()
             sale_id = str(sale.get("item_id") or "").strip()
             sold_date = str(sale.get("sold_at") or "").strip()
             raw_condition = str(sale.get("condition") or "").strip()
@@ -116,29 +118,47 @@ def sync_product_sales(
             }
             condition = condition_map.get(raw_condition.lower(), raw_condition)
             title = str(sale.get("title") or "").strip()
+
             try:
                 price = float(sold_price.get("value"))
-                postage = float(shipping.get("value") or 0)
-                parsed_date = datetime.fromisoformat(sold_date).replace(tzinfo=timezone.utc)
+                postage_value = shipping.get("value")
+                postage = float(postage_value) if postage_value is not None else 0.0
+                parsed_date = datetime.fromisoformat(sold_date)
+                if parsed_date.tzinfo is None:
+                    parsed_date = parsed_date.replace(tzinfo=timezone.utc)
             except (TypeError, ValueError):
                 skipped += 1
+                skip_reasons["invalid_price_shipping_or_sold_date"] += 1
                 continue
-            if (
-                flags or not title or not url.startswith("https://www.ebay.")
-                or not sale_id or not condition or price <= 0
-                or sold_price.get("currency") != "GBP"
-                or shipping.get("currency") not in (None, "GBP")
-                or sale.get("best_offer_accepted") and not sale.get("best_offer_price_known")
-            ):
+
+            reason = None
+            if flags:
+                reason = "provider_flagged_sale"
+            elif not title or not sale_id or not condition:
+                reason = "missing_title_item_id_or_condition"
+            elif not url.startswith("https://www.ebay."):
+                reason = "invalid_or_non_ebay_listing_url"
+            elif price <= 0 or sold_price.get("currency") != "GBP":
+                reason = "invalid_price_or_non_gbp_currency"
+            elif shipping.get("currency") not in (None, "GBP"):
+                reason = "non_gbp_shipping_currency"
+            elif sale.get("best_offer_accepted") and not sale.get("best_offer_price_known"):
+                reason = "accepted_best_offer_price_hidden"
+
+            if reason:
                 skipped += 1
+                skip_reasons[reason] += 1
                 continue
+
             duplicate = connection.execute(
                 "SELECT id FROM completed_sales WHERE marketplace=? AND external_sale_id=?",
                 ("eBay UK", sale_id),
             ).fetchone()
             if duplicate:
                 skipped += 1
+                skip_reasons["duplicate_sale"] += 1
                 continue
+
             connection.execute(
                 """INSERT INTO completed_sales
                    (product_id, marketplace, external_sale_id, title, sale_price,
@@ -158,6 +178,7 @@ def sync_product_sales(
         "sales_returned": len(payload.get("items") or []),
         "sales_imported": imported,
         "sales_skipped": skipped,
+        "sales_skipped_by_reason": dict(skip_reasons),
         "provider_stats": stats,
         "credits": payload.get("credits"),
         "message": "Imported provider-sourced completed sales. Check product/model match before relying on the valuation; provider results are not an appraisal or guarantee.",
