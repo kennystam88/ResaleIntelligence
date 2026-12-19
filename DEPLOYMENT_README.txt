@@ -136,3 +136,10 @@ NOT YET IMPLEMENTED
 - Automatic identification of ended/removed eBay listings.
 - Image-based condition assessment or physical testing.
 - A guaranteed profit outcome; scores are heuristic screening aids only.
+
+
+Startup demo data
+-----------------
+The application no longer creates fictional demo listings on every startup by default.
+Set SEED_DEMO_DATA=true only when you deliberately want the demo records seeded in that
+environment. Existing demo rows are not deleted or changed by this setting.
