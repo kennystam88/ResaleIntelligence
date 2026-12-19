@@ -99,7 +99,14 @@ def export_completed_sales(x_admin_token: str | None = Header(default=None)):
         "external_sale_id", "title", "sale_price", "postage_price",
         "condition", "sold_at", "evidence_url", "data_source", "verified"
     ])
-    writer.writerows([tuple(row) for row in rows])
+    writer.writerows([
+        [row[column] for column in (
+            "id", "brand", "model", "category", "marketplace",
+            "external_sale_id", "title", "sale_price", "postage_price",
+            "condition", "sold_at", "evidence_url", "data_source", "verified"
+        )]
+        for row in rows
+    ])
     output.seek(0)
     return StreamingResponse(
         iter([output.getvalue()]),
