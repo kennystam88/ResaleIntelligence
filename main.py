@@ -19,7 +19,7 @@ from profit_calculator import calculate_max_purchase_price, calculate_profit
 app = FastAPI(
     title="Resale Intelligence",
     description="UK multi-category resale opportunity finder",
-    version="0.8.0"
+    version="0.9.0"
 )
 
 # Register eBay Marketplace Account Deletion notification endpoints.
