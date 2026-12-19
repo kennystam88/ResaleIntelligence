@@ -32,6 +32,21 @@ MODEL_PATTERNS = (
     re.compile(r"\biPhone\s+\d{1,2}(?:\s+(?:Pro\s?Max|Pro|Plus|Mini))?\b", re.I),
     re.compile(r"\bPlayStation\s?[45](?:\s+Pro)?\b", re.I),
 )
+NON_STANDALONE_TERMS = (
+    "empty box", "box only", "empty packaging", "replacement screen",
+    "lcd screen", "oled screen", "display assembly", "screen assembly",
+    "touch display", "replacement display", "charging cable", "sim pin",
+    "phone case", "protective case", "screen protector", "spare part",
+    "replacement part", "accessory only", "manual only",
+)
+
+
+def is_standalone_resale_item(title):
+    """Reject listings that are clearly parts, accessories or packaging."""
+    normalized = (title or "").casefold()
+    return not any(term in normalized for term in NON_STANDALONE_TERMS)
+
+
 RISK_TERMS = {
     "for parts": "Listed for parts or repair", "spares or repair": "Listed for parts or repair",
     "untested": "Function not confirmed", "faulty": "Seller reports a fault",
@@ -53,8 +68,12 @@ def identify_product(title, condition=""):
                   for pattern in MODEL_PATTERNS if (match := pattern.search(text))), None)
     confidence = 0.2 + (0.35 if category != "Other / Unclassified" else 0) + (0.2 if brand else 0) + (0.25 if model else 0)
     flags = [message for term, message in RISK_TERMS.items() if term in normalized]
+    standalone = is_standalone_resale_item(title)
+    if not standalone:
+        flags.append("Listing appears to be packaging, an accessory or a replacement part")
     return {"brand": brand, "model": model, "category": category,
-            "confidence": round(min(confidence, 1.0), 2), "risk_flags": flags}
+            "confidence": round(min(confidence, 1.0), 2), "risk_flags": flags,
+            "is_resale_item": standalone}
 
 
 def assess_condition(condition="", title=""):
