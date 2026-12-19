@@ -43,8 +43,12 @@ def score_opportunity(profit_result, valuation=None, identity=None, condition=No
     standalone_item = identity.get("is_resale_item", True)
     if not standalone_item:
         reasons.append("Rejected: listing is packaging, an accessory or a replacement part")
+    sales_count = int(valuation.get("sales_count", 0) or 0)
+    confidence_adequate = confidence >= 70 and sales_count >= 4
+    if valuation.get("valuation_available") and not confidence_adequate:
+        reasons.append("Insufficient evidence for a buy recommendation: require at least 4 comparable sales and 70 confidence")
     eligible = (profit_result.get("recommended", False) and valuation.get("valuation_available", False)
-                and in_budget and risk != "High" and standalone_item)
+                and confidence_adequate and in_budget and risk != "High" and standalone_item)
     score = round(max(0, min(100, score)), 1)
     rating = "PASS" if not standalone_item else ("STRONG" if eligible and score >= 75 else ("REVIEW" if score >= 45 else "PASS"))
     return {"score": score, "rating": rating, "reasons": reasons, "eligible": eligible}
