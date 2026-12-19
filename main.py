@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse
 from database import get_connection, initialise_database
 from ebay_scanner import get_scanner_status, run_scanner_forever
 from ebay_notifications import router as ebay_notifications_router
+from sales_data import router as sales_data_router
 from market_valuation import get_market_valuation
 from opportunity_scoring import score_opportunity
 from product_identifier import assess_condition, identify_product
@@ -23,6 +24,7 @@ app = FastAPI(
 
 # Register eBay Marketplace Account Deletion notification endpoints.
 app.include_router(ebay_notifications_router)
+app.include_router(sales_data_router)
 
 
 DEMO_LISTINGS = [
