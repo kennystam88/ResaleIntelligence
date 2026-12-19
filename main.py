@@ -15,7 +15,7 @@ from ebay_scanner import get_scanner_status, run_scanner_forever
 from ebay_notifications import router as ebay_notifications_router
 from sales_data import router as sales_data_router
 from sold_comps import router as sold_comps_router
-from market_valuation import get_market_valuation
+from market_valuation import get_market_valuations
 from opportunity_scoring import score_opportunity
 from product_identifier import assess_condition, identify_product
 from profit_calculator import calculate_max_purchase_price, calculate_profit
@@ -268,6 +268,13 @@ def build_opportunities():
             """
         ).fetchall()
 
+    valuation_requests = list(dict.fromkeys(
+        (item["product_id"], item["condition"])
+        for item in listings
+        if item["product_id"]
+    ))
+    valuations = get_market_valuations(valuation_requests)
+
     result_rows = []
 
     for item in listings:
@@ -275,7 +282,7 @@ def build_opportunities():
         condition = assess_condition(item["condition"], item["title"])
 
         valuation = (
-            get_market_valuation(item["product_id"], item["condition"])
+            valuations.get((item["product_id"], item["condition"]))
             if item["product_id"]
             else {
                 "valuation_available": False,
