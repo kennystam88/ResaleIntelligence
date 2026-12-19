@@ -607,7 +607,7 @@ Minimum ROI: 20% · Scores are heuristic rankings, not guarantees.
 </div>
 <div class="foot">
 Resale Intelligence is an opportunity-screening tool. Verify item condition,
-sold-price evidence, fees and postage before purchasing. Admin sale import/export and sold-comparable sync require RESALE_ADMIN_TOKEN. Sold-price data is provided by SoldComps.io where configured. Demo records are
+sold-price evidence, fees and postage before purchasing. Admin sale import/export and sold-comparable sync require RESALE_ADMIN_TOKEN. When provider results are displayed, attribution is provided as <a href="https://www.soldcomps.io" rel="follow">Sold data by SoldComps.io</a>. Demo records are
 fictional and are excluded from live opportunity counts and recommendations.
 </div>
 </main>
