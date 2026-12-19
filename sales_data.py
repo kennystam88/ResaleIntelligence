@@ -83,7 +83,7 @@ def add_completed_sale(
 
     sold_at = _parse_sold_at(sale.sold_at)
     brand = sale.brand.strip()
-    model = re.sub(r"\\s+", " ", sale.model).strip()
+    model = re.sub(r"\s+", " ", sale.model).strip()
     marketplace = sale.marketplace.strip()
     title = sale.title.strip()
     condition = sale.condition.strip()
