@@ -236,7 +236,7 @@ def _verify_ebay_signature(
             )
             return False
 
-        if algorithm not in {"ecdsa", "ec"} or digest != "SHA256":
+        if algorithm not in {"ecdsa", "ec"} or digest not in {"SHA1", "SHA256"}:
             logger.warning(
                 "eBay signature verification failed: unsupported algorithm "
                 "or digest. Received alg=%r, digest=%r",
@@ -275,7 +275,7 @@ def _verify_ebay_signature(
         public_key.verify(
             signature,
             raw_body,
-            ec.ECDSA(hashes.SHA256()),
+            ec.ECDSA({"SHA1": hashes.SHA1, "SHA256": hashes.SHA256}[digest]()),
         )
 
         logger.info("eBay notification signature verification succeeded.")
