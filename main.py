@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import os
+import re
 from urllib.parse import urlsplit
 from contextlib import closing
 from html import escape
@@ -229,6 +230,17 @@ def scanner_status():
     return get_scanner_status()
 
 
+def _listing_dedupe_key(item):
+    """Collapse repeated eBay item IDs despite changing tracking parameters."""
+    url = item.get("listing_url") or ""
+    parsed = urlsplit(url)
+    match = re.search(r"/itm/(?:[^/]+/)?(\d+)", parsed.path)
+    if match:
+        return ("ebay", match.group(1))
+    return (str(item.get("marketplace") or "").casefold(),
+            parsed._replace(query="", fragment="").geturl())
+
+
 def build_opportunities():
 
     # Fetch and release the listing-query transaction before performing the
@@ -267,6 +279,18 @@ def build_opportunities():
             ORDER BY l.id DESC
             """
         ).fetchall()
+
+    # Older scans stored the same eBay item repeatedly because Browse API
+    # URLs included changing search/tracking parameters. Keep the newest row.
+    unique_listings = []
+    seen_listing_keys = set()
+    for listing in listings:
+        key = _listing_dedupe_key(listing)
+        if key in seen_listing_keys:
+            continue
+        seen_listing_keys.add(key)
+        unique_listings.append(listing)
+    listings = unique_listings
 
     valuation_requests = list(dict.fromkeys(
         (item["product_id"], item["condition"])
