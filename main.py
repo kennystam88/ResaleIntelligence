@@ -329,7 +329,12 @@ def build_opportunities():
                 "item": item,
                 "identity": identity,
                 "condition": condition,
-                "valuation": valuation,
+                "valuation": {
+                key: valuation[key]
+                for key in ("valuation_available", "median_price", "sales_count",
+                            "confidence_score", "freshness", "reason")
+                if key in valuation
+            },
                 "resale": resale,
                 "profit": profit,
                 "maximum_buy": maximum_buy,
@@ -341,7 +346,7 @@ def build_opportunities():
 
 @app.get("/api/opportunities")
 def opportunities_api(
-    limit: int = Query(default=25, ge=1, le=100, description="Maximum records to return (1–100)"),
+    limit: int = Query(default=10, ge=1, le=100, description="Maximum records to return (1–100)"),
     offset: int = Query(default=0, ge=0, description="Number of ranked records to skip")
 ):
     rows = build_opportunities()
@@ -361,6 +366,7 @@ def opportunities_api(
         output.append({
             "listing_id": item["id"],
             "title": item["title"],
+            "listing_url": item["listing_url"],
             "marketplace": item["marketplace"],
             "purchase_price": item["purchase_price"],
             "resale_estimate": row["resale"],
