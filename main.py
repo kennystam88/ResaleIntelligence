@@ -231,8 +231,10 @@ def scanner_status():
 
 def build_opportunities():
 
+    # Fetch and release the listing-query transaction before performing the
+    # per-product valuation work. Holding this connection open for the whole
+    # loop can block schema changes during a deployment.
     with closing(get_connection()) as connection:
-
         listings = connection.execute(
             """
             SELECT
@@ -266,124 +268,125 @@ def build_opportunities():
             """
         ).fetchall()
 
-        result_rows = []
+    result_rows = []
 
-        for item in listings:
+    for item in listings:
+        identity = identify_product(item["title"], item["condition"])
+        condition = assess_condition(item["condition"], item["title"])
 
-            identity = identify_product(item["title"], item["condition"])
-            condition = assess_condition(item["condition"], item["title"])
+        valuation = (
+            get_market_valuation(item["product_id"], item["condition"])
+            if item["product_id"]
+            else {
+                "valuation_available": False,
+                "reason": "No product record"
+            }
+        )
 
-            valuation = (
-                get_market_valuation(item["product_id"], item["condition"])
-                if item["product_id"]
-                else {
-                    "valuation_available": False,
-                    "reason": "No product record"
-                }
+        resale = (
+            item["estimated_resale_price"]
+            if item["is_demo"]
+            else (
+                valuation.get("median_price")
+                if valuation.get("valuation_available")
+                else None
+            )
+        )
+
+        if resale is None and item["is_demo"]:
+            resale = item["estimated_resale_price"]
+
+        profit = None
+        maximum_buy = None
+        scoring_valuation = valuation
+
+        if item["is_demo"] and resale is not None:
+            scoring_valuation = {
+                "valuation_available": False,
+                "confidence_score": 0,
+                "sales_count": 0
+            }
+
+        if resale is not None:
+            fee_rate = (
+                item["selling_fee_rate"]
+                if item["selling_fee_rate"] is not None
+                else 0.135
             )
 
-            resale = (
-                item["estimated_resale_price"]
-                if item["is_demo"]
-                else (
-                    valuation.get("median_price")
-                    if valuation.get("valuation_available")
-                    else None
-                )
+            profit = calculate_profit(
+                purchase_price=float(item["purchase_price"] or 0),
+                resale_price=float(resale),
+                selling_fee_rate=float(fee_rate),
+                postage_cost=(
+                    4.50
+                    if item["postage_cost"] is None
+                    else float(item["postage_cost"])
+                ),
+                packaging_cost=(
+                    0.50
+                    if item["packaging_cost"] is None
+                    else float(item["packaging_cost"])
+                ),
+                repair_cost=float(item["repair_cost"] or 0),
+                return_allowance=float(item["return_allowance"] or 0)
             )
 
-            if resale is None and item["is_demo"]:
-                resale = item["estimated_resale_price"]
-
-            profit = None
-            maximum_buy = None
-            scoring_valuation = valuation
-
-            if item["is_demo"] and resale is not None:
-                scoring_valuation = {
-                    "valuation_available": False,
-                    "confidence_score": 0,
-                    "sales_count": 0
-                }
-
-            if resale is not None:
-
-                fee_rate = (
-                    item["selling_fee_rate"]
-                    if item["selling_fee_rate"] is not None
-                    else 0.135
-                )
-
-                profit = calculate_profit(
-                    purchase_price=float(item["purchase_price"] or 0),
-                    resale_price=float(resale),
-                    selling_fee_rate=float(fee_rate),
-                    postage_cost=(
-                        4.50
-                        if item["postage_cost"] is None
-                        else float(item["postage_cost"])
-                    ),
-                    packaging_cost=(
-                        0.50
-                        if item["packaging_cost"] is None
-                        else float(item["packaging_cost"])
-                    ),
-                    repair_cost=float(item["repair_cost"] or 0),
-                    return_allowance=float(item["return_allowance"] or 0)
-                )
-
-                maximum_buy = calculate_max_purchase_price(
-                    float(resale),
-                    selling_fee_rate=float(fee_rate),
-                    postage_cost=(
-                        4.50
-                        if item["postage_cost"] is None
-                        else float(item["postage_cost"])
-                    ),
-                    packaging_cost=(
-                        0.50
-                        if item["packaging_cost"] is None
-                        else float(item["packaging_cost"])
-                    ),
-                    repair_cost=float(item["repair_cost"] or 0),
-                    return_allowance=float(item["return_allowance"] or 0)
-                )
-
-            score = score_opportunity(
-                profit,
-                scoring_valuation,
-                identity,
-                condition,
-                buy_min=15,
-                buy_max=80
+            maximum_buy = calculate_max_purchase_price(
+                float(resale),
+                selling_fee_rate=float(fee_rate),
+                postage_cost=(
+                    4.50
+                    if item["postage_cost"] is None
+                    else float(item["postage_cost"])
+                ),
+                packaging_cost=(
+                    0.50
+                    if item["packaging_cost"] is None
+                    else float(item["packaging_cost"])
+                ),
+                repair_cost=float(item["repair_cost"] or 0),
+                return_allowance=float(item["return_allowance"] or 0)
             )
 
-            if item["is_demo"]:
-                score.update(
-                    rating="DEMO",
-                    eligible=False,
-                    reasons=[
-                        "Fictional demonstration listing; not a real opportunity."
-                    ]
-                )
+        score = score_opportunity(
+            profit,
+            scoring_valuation,
+            identity,
+            condition,
+            buy_min=15,
+            buy_max=80
+        )
 
-            result_rows.append({
-                "item": item,
-                "identity": identity,
-                "condition": condition,
-                "valuation": {
+        if item["is_demo"]:
+            score.update(
+                rating="DEMO",
+                eligible=False,
+                reasons=[
+                    "Fictional demonstration listing; not a real opportunity."
+                ]
+            )
+
+        result_rows.append({
+            "item": item,
+            "identity": identity,
+            "condition": condition,
+            "valuation": {
                 key: valuation[key]
-                for key in ("valuation_available", "median_price", "sales_count",
-                            "confidence_score", "freshness", "reason")
+                for key in (
+                    "valuation_available", "median_price", "sales_count",
+                    "confidence_score", "freshness", "reason",
+                    "mismatched_sales_excluded"
+                )
                 if key in valuation
             },
-                "resale": resale,
-                "profit": profit,
-                "maximum_buy": maximum_buy,
-                "score": score
-            })
+            "resale": resale,
+            "profit": profit,
+            "maximum_buy": maximum_buy,
+            "score": score
+        })
 
-        return result_rows
+    return result_rows
 
 
 @app.get("/api/opportunities")
