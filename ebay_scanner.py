@@ -88,6 +88,35 @@ def _search_items(token, term, min_price, max_price):
     return response.get("itemSummaries", [])
 
 
+def _get_or_create_product(connection, identity):
+    """Reuse a product only when brand and model are both confidently identified.
+
+    This prevents every listing for the same identifiable model from being
+    treated as a separate product, while avoiding unsafe fuzzy merges.
+    """
+    brand = identity.get("brand")
+    model = identity.get("model")
+    category = identity.get("category")
+
+    if brand and model:
+        existing = connection.execute(
+            """
+            SELECT id FROM products
+            WHERE lower(brand)=lower(?) AND lower(model)=lower(?)
+            ORDER BY id LIMIT 1
+            """,
+            (brand, model)
+        ).fetchone()
+        if existing:
+            return existing["id"]
+
+    cursor = connection.execute(
+        "INSERT INTO products (brand,model,category,description) VALUES (?,?,?,?)",
+        (brand, model, category, "Discovered through eBay Browse API")
+    )
+    return cursor.lastrowid
+
+
 def scan_once():
     settings = scanner_settings()
     if not settings["configured"]:
@@ -124,10 +153,9 @@ def scan_once():
                     continue
                 condition = item.get("condition") or "Unknown"
                 identity = identify_product(title, condition)
-                product = connection.execute("INSERT INTO products (brand,model,category,description) VALUES (?,?,?,?)",
-                    (identity["brand"], identity["model"], identity["category"], "Discovered through eBay Browse API"))
+                product_id = _get_or_create_product(connection, identity)
                 connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo) VALUES (?,?,?,?,?,?,0)",
-                    (product.lastrowid, "eBay UK", title, url, acquisition, condition))
+                    (product_id, "eBay UK", title, url, acquisition, condition))
                 added += 1
         connection.commit()
     _STATUS.update(last_finished=datetime.now(timezone.utc).isoformat(), last_added=added,
