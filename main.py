@@ -406,8 +406,9 @@ def build_opportunities():
                 key: valuation[key]
                 for key in (
                     "valuation_available", "median_price", "sales_count",
+                    "recent_sales_count", "exact_matches", "adjusted_matches",
                     "confidence_score", "freshness", "reason",
-                    "mismatched_sales_excluded"
+                    "mismatched_sales_excluded", "outliers_removed"
                 )
                 if key in valuation
             },
@@ -453,6 +454,7 @@ def opportunities_api(
             "opportunity_score": score["score"],
             "rating": score["rating"],
             "eligible": score["eligible"],
+            "reasons": score["reasons"],
             "demo": bool(item["is_demo"])
         })
 
