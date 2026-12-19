@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from contextlib import closing
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from database import get_connection
@@ -81,6 +81,15 @@ def _get_access_token(settings):
     return _TOKEN
 
 
+def _canonical_ebay_url(url):
+    """Remove search tracking parameters so one eBay item has one stored URL."""
+    parsed = urlsplit(str(url or ""))
+    match = __import__("re").search(r"/itm/(?:[^/]+/)?(\d+)", parsed.path)
+    if match:
+        return f"https://www.ebay.co.uk/itm/{match.group(1)}"
+    return str(url or "")
+
+
 def _search_items(token, term, min_price, max_price):
     params = {"q": term, "limit": "50", "filter": f"price:[{min_price}..{max_price}],priceCurrency:GBP"}
     response = _http_json(f"{SEARCH_URL}?{urlencode(params)}", headers={
@@ -149,10 +158,21 @@ def scan_once():
                 # Apply the target budget to the total acquisition cost, not just item price.
                 if not settings["min_price"] <= acquisition <= settings["max_price"]:
                     continue
-                existing = connection.execute(
-                    "SELECT id FROM listings WHERE listing_url=?",
-                    (url,)
-                ).fetchone()
+                canonical_url = _canonical_ebay_url(url)
+                item_match = __import__("re").search(r"/itm/(\d+)", canonical_url)
+                if item_match:
+                    item_pattern = f"%/itm/{item_match.group(1)}%"
+                    existing = connection.execute(
+                        """SELECT id FROM listings
+                           WHERE listing_url=? OR listing_url LIKE ?
+                           ORDER BY id DESC LIMIT 1""",
+                        (canonical_url, item_pattern)
+                    ).fetchone()
+                else:
+                    existing = connection.execute(
+                        "SELECT id FROM listings WHERE listing_url=? ORDER BY id DESC LIMIT 1",
+                        (canonical_url,)
+                    ).fetchone()
                 condition = item.get("condition") or "Unknown"
                 if existing:
                     # Keep the stored acquisition figure current when a seller
@@ -167,7 +187,7 @@ def scan_once():
                 identity = identify_product(title, condition)
                 product_id = _get_or_create_product(connection, identity)
                 connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo) VALUES (?,?,?,?,?,?,0)",
-                    (product_id, "eBay UK", title, url, acquisition, condition))
+                    (product_id, "eBay UK", title, canonical_url, acquisition, condition))
                 added += 1
         connection.commit()
     _STATUS.update(last_finished=datetime.now(timezone.utc).isoformat(), last_added=added,
