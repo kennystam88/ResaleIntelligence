@@ -227,5 +227,55 @@ class TestEbayNotificationProcessing(unittest.TestCase):
         )
 
 
+class TestEbaySignatureDigestSelection(unittest.TestCase):
+
+    def _signature_header(self, digest):
+        metadata = {
+            "alg": "ecdsa",
+            "digest": digest,
+            "kid": "test-key-id",
+            "signature": "dGVzdC1zaWduYXR1cmU=",
+        }
+        return __import__("base64").b64encode(
+            json.dumps(metadata).encode("utf-8")
+        ).decode("ascii")
+
+    def test_sha1_and_sha256_are_used_as_declared(self):
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        class FakePublicKey:
+            def __init__(self):
+                self.digest_name = None
+
+            def verify(self, signature, body, verifier):
+                self.digest_name = verifier.algorithm.name
+
+        for digest in ("SHA1", "SHA256"):
+            with self.subTest(digest=digest):
+                fake_key = FakePublicKey()
+                with patch.object(
+                    notifications, "_fetch_public_key", return_value="test-key"
+                ), patch.object(
+                    notifications, "_load_public_key", return_value=fake_key
+                ):
+                    valid = notifications._verify_ebay_signature(
+                        b'{"test":true}', self._signature_header(digest)
+                    )
+
+                self.assertTrue(valid)
+                self.assertEqual(fake_key.digest_name, digest.lower())
+
+    def test_unsupported_digest_is_rejected_before_key_fetch(self):
+        with patch.object(
+            notifications, "_fetch_public_key"
+        ) as fetch_key:
+            valid = notifications._verify_ebay_signature(
+                b'{"test":true}', self._signature_header("SHA512")
+            )
+
+        self.assertFalse(valid)
+        fetch_key.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
