@@ -104,7 +104,17 @@ def sync_product_sales(
             url = (sale.get("url") or "").strip()
             sale_id = str(sale.get("item_id") or "").strip()
             sold_date = str(sale.get("sold_at") or "").strip()
-            condition = str(sale.get("condition") or "").strip()
+            raw_condition = str(sale.get("condition") or "").strip()
+            condition_map = {
+                "pre-owned": "Used",
+                "used": "Used",
+                "brand new": "New",
+                "new": "New",
+                "new (other)": "Like New",
+                "open box": "Like New",
+                "refurbished": "Refurbished",
+            }
+            condition = condition_map.get(raw_condition.lower(), raw_condition)
             title = str(sale.get("title") or "").strip()
             try:
                 price = float(sold_price.get("value"))
