@@ -23,6 +23,8 @@ TOKEN_ENV = "RESALE_ADMIN_TOKEN"
 
 
 class CompletedSaleInput(BaseModel):
+    model_config = {"str_strip_whitespace": True, "allow_inf_nan": False}
+
     brand: str = Field(min_length=1, max_length=80)
     model: str = Field(min_length=1, max_length=120)
     category: str = Field(default="Other / Unclassified", max_length=80)
@@ -67,7 +69,9 @@ def list_products(x_admin_token: str | None = Header(default=None)):
     from contextlib import closing
     with closing(get_connection()) as connection:
         rows = connection.execute(
-            "SELECT id, brand, model, category FROM products ORDER BY brand, model LIMIT 1000"
+            """SELECT id, brand, model, category FROM products
+               WHERE COALESCE(description, '') NOT LIKE 'Fictional demonstration%'
+               ORDER BY brand, model LIMIT 1000"""
         ).fetchall()
     return {"count": len(rows), "products": [dict(row) for row in rows]}
 
