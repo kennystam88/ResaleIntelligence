@@ -75,9 +75,9 @@ class CompletedSaleImportTests(unittest.TestCase):
 
     def test_bulk_csv_import_records_valid_rows(self):
         csv_text = (
-            "brand,model,marketplace,title,sale_price,condition,sold_at,evidence_url\\n"
+            "brand,model,marketplace,title,sale_price,condition,sold_at,evidence_url\n"
             "Makita,DHP482,eBay UK,Makita DHP482 drill,45,Used - Working,"
-            "2026-12-15T12:00:00Z,https://example.com/sold/456\\n"
+            "2026-12-15T12:00:00Z,https://example.com/sold/456\n"
         )
         result = import_completed_sales_csv(csv_text, "test-only-token-123456789")
         self.assertEqual(result["imported"], 1)
