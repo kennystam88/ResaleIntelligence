@@ -39,8 +39,8 @@ class _PostgresConnection:
     @staticmethod
     def _prepare(sql):
         statement = sql.strip().rstrip(";")
-        is_insert = bool(re.match(r"^INSERT\\s+INTO\\s", statement, re.I))
-        if is_insert and not re.search(r"\\bRETURNING\\b", statement, re.I):
+        is_insert = bool(re.match(r"^INSERT\s+INTO\s", statement, re.I))
+        if is_insert and not re.search(r"\bRETURNING\b", statement, re.I):
             statement += " RETURNING id"
         return statement.replace("?", "%s"), is_insert
 
