@@ -14,6 +14,7 @@ from database import get_connection, initialise_database
 from ebay_scanner import get_scanner_status, run_scanner_forever
 from ebay_notifications import router as ebay_notifications_router
 from sales_data import router as sales_data_router
+from sold_comps import router as sold_comps_router
 from market_valuation import get_market_valuation
 from opportunity_scoring import score_opportunity
 from product_identifier import assess_condition, identify_product
@@ -31,6 +32,7 @@ app = FastAPI(
 # Register eBay Marketplace Account Deletion notification endpoints.
 app.include_router(ebay_notifications_router)
 app.include_router(sales_data_router)
+app.include_router(sold_comps_router)
 
 
 DEMO_LISTINGS = [
@@ -605,8 +607,7 @@ Minimum ROI: 20% · Scores are heuristic rankings, not guarantees.
 </div>
 <div class="foot">
 Resale Intelligence is an opportunity-screening tool. Verify item condition,
-sold-price evidence, fees and postage before purchasing. Admin sale import/export
-requires RESALE_ADMIN_TOKEN. Demo records are
+sold-price evidence, fees and postage before purchasing. Admin sale import/export and sold-comparable sync require RESALE_ADMIN_TOKEN. Sold-price data is provided by SoldComps.io where configured. Demo records are
 fictional and are excluded from live opportunity counts and recommendations.
 </div>
 </main>
