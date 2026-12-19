@@ -28,7 +28,8 @@ MANUAL COMPLETED-SALE IMPORT
 5. Use GET /api/admin/products with the X-Admin-Token header to view existing product IDs.
 6. Use POST /api/admin/completed-sales to add one completed sale. The API creates the product record if the exact brand/model does not already exist.
 7. Supply the actual completed-sale evidence URL, sale date, sale price, condition, marketplace and exact brand/model. The endpoint accepts HTTPS evidence URLs only.
-8. Use GET /api/admin/completed-sales.csv with the same header to export the recorded sales as a backup.
+8. For multiple sales, use POST /api/admin/completed-sales/import-csv. The repository contains completed_sales_import_template.csv with the required column headings. Upload the CSV text as text/csv and use the same X-Admin-Token header. Imports are limited to 1 MB and 1,000 rows per request; the response lists rejected rows.
+9. Use GET /api/admin/completed-sales.csv with the same header to export the recorded sales as a backup.
 
 The import endpoint marks a submitted record verified because the authorised operator is attesting that the linked page is a genuine completed sale for that exact model and condition. This is not automatic verification by eBay. Check the evidence yourself. Avoid bundles, parts-only sales, materially different variants and listings with unclear final prices. A sale should not be imported if the final sold price cannot be established.
 
