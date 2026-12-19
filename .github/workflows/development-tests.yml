@@ -24,4 +24,4 @@ jobs:
       - name: Compile Python files
         run: python -m compileall -q .
       - name: Run unit tests
-        run: python -m unittest -v test_database_backend test_ebay_notifications test_market_valuation test_product_and_scoring test_profit_calculator test_sales_data test_sold_comps
+        run: python -m unittest -v test_database_backend test_ebay_notifications test_market_valuation test_product_and_scoring test_product_matching test_profit_calculator test_sales_data test_sold_comps
