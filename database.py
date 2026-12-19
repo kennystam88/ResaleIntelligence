@@ -158,6 +158,19 @@ def initialise_database():
             cursor, "profit_calculations", "selling_fee_rate", "REAL DEFAULT 0.135"
         )
 
+        # Keep repeated scanner lookups and valuation queries efficient as data grows.
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_listings_listing_url ON listings(listing_url)"
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_completed_sales_product_verified_date "
+            "ON completed_sales(product_id, verified, sold_at)"
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_listings_status_created "
+            "ON listings(listing_status, created_at)"
+        )
+
         connection.commit()
 
     except Exception:
