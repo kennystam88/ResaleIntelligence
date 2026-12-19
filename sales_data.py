@@ -4,13 +4,16 @@ Only records submitted through this endpoint are marked verified. The operator
 must check that the evidence URL is an actual completed sale for the exact
 product and condition; asking prices are not valid evidence.
 """
+import csv
 import hmac
+import io
 import os
 import re
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Header, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from database import get_connection
@@ -67,6 +70,38 @@ def list_products(x_admin_token: str | None = Header(default=None)):
             "SELECT id, brand, model, category FROM products ORDER BY brand, model LIMIT 1000"
         ).fetchall()
     return {"count": len(rows), "products": [dict(row) for row in rows]}
+
+
+@router.get("/completed-sales.csv")
+def export_completed_sales(x_admin_token: str | None = Header(default=None)):
+    """Download the completed-sale evidence table as a CSV backup."""
+    _authorise(x_admin_token)
+    from contextlib import closing
+    with closing(get_connection()) as connection:
+        rows = connection.execute(
+            """SELECT cs.id, p.brand, p.model, p.category, cs.marketplace,
+                      cs.external_sale_id, cs.title, cs.sale_price,
+                      cs.postage_price, cs.condition, cs.sold_at,
+                      cs.listing_url AS evidence_url, cs.data_source, cs.verified
+               FROM completed_sales cs
+               JOIN products p ON p.id=cs.product_id
+               ORDER BY cs.sold_at DESC, cs.id DESC"""
+        ).fetchall()
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "sale_id", "brand", "model", "category", "marketplace",
+        "external_sale_id", "title", "sale_price", "postage_price",
+        "condition", "sold_at", "evidence_url", "data_source", "verified"
+    ])
+    writer.writerows([tuple(row) for row in rows])
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="resale_completed_sales.csv"'}
+    )
 
 
 @router.post("/completed-sales", status_code=201)
