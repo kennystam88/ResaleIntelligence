@@ -1,0 +1,39 @@
+import unittest
+
+from product_matching import title_matches_product
+
+
+class ProductMatchingTests(unittest.TestCase):
+    def test_exact_iphone_14_matches(self):
+        self.assertTrue(title_matches_product(
+            "Apple iPhone 14 128GB Midnight Unlocked", "Apple", "iPhone 14"
+        ))
+
+    def test_iphone_14_pro_is_not_standard_iphone_14(self):
+        self.assertFalse(title_matches_product(
+            "Apple iPhone 14 Pro 128GB Space Black", "Apple", "iPhone 14"
+        ))
+
+    def test_iphone_14_plus_is_not_standard_iphone_14(self):
+        self.assertFalse(title_matches_product(
+            "Apple iPhone 14 Plus Unlocked", "Apple", "iPhone 14"
+        ))
+
+    def test_iphone_14_pro_max_is_not_iphone_14_pro(self):
+        self.assertFalse(title_matches_product(
+            "Apple iPhone 14 Pro Max 256GB", "Apple", "iPhone 14 Pro"
+        ))
+
+    def test_exact_iphone_14_pro_matches(self):
+        self.assertTrue(title_matches_product(
+            "Apple iPhone 14 Pro 256GB", "Apple", "iPhone 14 Pro"
+        ))
+
+    def test_wrong_brand_is_rejected(self):
+        self.assertFalse(title_matches_product(
+            "Samsung iPhone 14 128GB", "Apple", "iPhone 14"
+        ))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
