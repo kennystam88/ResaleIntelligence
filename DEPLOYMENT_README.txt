@@ -116,7 +116,7 @@ Already required for live eBay scanning:
 
 Optional:
 - EBAY_SEARCH_TERMS (comma-separated override for the built-in terms)
-- RESALE_ADMIN_TOKEN (required to enable protected manual sale import/export)
+- RESALE_ADMIN_TOKEN (required to enable protected manual sale import/export and sold-comps sync)\n- SOLDCOMPS_API_KEY (optional; enables explicit SoldComps.io UK completed-sale imports)
 - DATABASE_URL (Neon PostgreSQL connection string; use the pooled hostname in Render)
 
 Do not put credentials in GitHub. Keep .env, database files and secrets out of the repository.
