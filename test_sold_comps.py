@@ -78,6 +78,7 @@ class SoldCompsImportTests(unittest.TestCase):
         self.assertEqual(row["postage_price"], 4.5)
         self.assertEqual(row["data_source"], "soldcomps_api")
         self.assertEqual(row["verified"], 1)
+        self.assertEqual(row["condition"], "Used")
 
     @patch("sold_comps._request_sales")
     def test_duplicate_sale_is_not_inserted_twice(self, request):
