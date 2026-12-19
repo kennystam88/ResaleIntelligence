@@ -13,7 +13,7 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import dict_row
 
-from database import DATABASE_PATH, _initialise_postgres
+from database import DATABASE_PATH, _initialise_postgres, _initialise_sqlite
 
 
 TABLES = [
@@ -40,6 +40,8 @@ def migrate(source_path=None, database_url=None):
     postgres = psycopg.connect(target_url, row_factory=dict_row, prepare_threshold=None)
 
     try:
+        _initialise_sqlite(sqlite_connection)
+        sqlite_connection.commit()
         _initialise_postgres(postgres)
         existing = {}
         for table in TABLES:
