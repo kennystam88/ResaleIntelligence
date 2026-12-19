@@ -87,6 +87,7 @@ def add_completed_sale(
     marketplace = sale.marketplace.strip()
     title = sale.title.strip()
     condition = sale.condition.strip()
+    external_sale_id = (sale.external_sale_id or "").strip() or None
 
     from contextlib import closing
     with closing(get_connection()) as connection:
@@ -111,7 +112,7 @@ def add_completed_sale(
                WHERE listing_url=? OR
                      (? IS NOT NULL AND marketplace=? AND external_sale_id=?)
                LIMIT 1""",
-            (sale.evidence_url, sale.external_sale_id, marketplace, sale.external_sale_id)
+            (sale.evidence_url, external_sale_id, marketplace, external_sale_id)
         ).fetchone()
         if duplicate:
             raise HTTPException(
@@ -124,7 +125,7 @@ def add_completed_sale(
                (product_id, marketplace, external_sale_id, title, sale_price,
                 postage_price, condition, sold_at, listing_url, data_source, verified)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual_verified', 1)""",
-            (product_id, marketplace, sale.external_sale_id, title,
+            (product_id, marketplace, external_sale_id, title,
              sale.sale_price, sale.postage_price, condition, sold_at, sale.evidence_url)
         )
         connection.commit()
