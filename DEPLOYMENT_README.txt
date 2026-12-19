@@ -77,6 +77,11 @@ Do not put credentials in GitHub. Keep .env, database files and secrets out of t
 DEPLOYMENT
 The GitHub main branch is connected to Render auto-deploy. Commits to main trigger a deployment. After the coordinated development phase is complete, perform one structured verification pass using /health, /scanner/status, /api/opportunities and the protected admin endpoints. Intermediate testing has intentionally been deferred as requested.
 
+LOCAL TEST SUITE
+Run from the project directory after dependencies are installed:
+  python -m unittest -v test_profit_calculator test_market_valuation test_product_and_scoring test_sales_data
+
+
 NOT YET IMPLEMENTED
 - Automatic completed-sale data acquisition.
 - Automatic ingestion from Gumtree, Facebook Marketplace or Vinted.
