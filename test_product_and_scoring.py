@@ -43,5 +43,13 @@ class ProductAndScoringTests(unittest.TestCase):
         url = "https://www.ebay.co.uk/itm/197876470884?_skw=iPhone&hash=abc"
         self.assertEqual(_canonical_ebay_url(url), "https://www.ebay.co.uk/itm/197876470884")
 
+    def test_three_sales_are_review_not_buy_eligible(self):
+        profit = {"net_profit": 180, "roi": 600, "purchase_price": 27, "recommended": True}
+        identity = {"confidence": .9, "is_resale_item": True}
+        valuation = {"valuation_available": True, "confidence_score": 60, "sales_count": 3}
+        score = score_opportunity(profit, valuation, identity, {"risk_level": "Low"})
+        self.assertFalse(score["eligible"])
+        self.assertEqual(score["rating"], "REVIEW")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
