@@ -30,7 +30,7 @@ class MarketValuationTests(unittest.TestCase):
             self.connection.execute("""INSERT INTO completed_sales
                 (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
                 VALUES (?,?,?,?,?,?,?,?)""",
-                (self.product_id,"eBay",f"Test sale {i}",price,conditions[i],(now-timedelta(days=days_old[i])).isoformat(),"Synthetic test",verified))
+                (self.product_id,"eBay",f"TEST Temporary Test sale {i}",price,conditions[i],(now-timedelta(days=days_old[i])).isoformat(),"Synthetic test",verified))
         self.connection.commit()
 
     def test_exact_condition(self):
@@ -54,6 +54,19 @@ class MarketValuationTests(unittest.TestCase):
 
     def test_unverified_sales_ignored(self):
         self.add_sales([60,70,80],verified=0); self.assertFalse(get_market_valuation(self.product_id,"Used")["valuation_available"])
+
+    def test_different_model_variant_is_excluded(self):
+        self.add_sales([60,70,80])
+        self.connection.execute("""INSERT INTO completed_sales
+            (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+            VALUES (?,?,?,?,?,?,?,?)""",
+            (self.product_id,"eBay","TEST Temporary Pro 256GB",999,"Used",
+             datetime.now(timezone.utc).isoformat(),"SoldComps",1))
+        self.connection.commit()
+        result = get_market_valuation(self.product_id,"Used")
+        self.assertTrue(result["valuation_available"])
+        self.assertEqual(result["sales_count"],3)
+        self.assertEqual(result["mismatched_sales_excluded"],1)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
