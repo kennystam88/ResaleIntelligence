@@ -1,6 +1,7 @@
 import unittest
 from product_identifier import identify_product, assess_condition
 from opportunity_scoring import score_opportunity
+from ebay_scanner import _canonical_ebay_url
 
 class ProductAndScoringTests(unittest.TestCase):
     def test_identifies_power_tool(self):
@@ -17,6 +18,30 @@ class ProductAndScoringTests(unittest.TestCase):
         profit = {"net_profit": 20, "roi": 30, "purchase_price": 30, "recommended": True}
         score = score_opportunity(profit, {"valuation_available": False}, {"confidence": .8}, {"risk_level": "Low"})
         self.assertFalse(score["eligible"])
+
+    def test_empty_box_is_not_a_resale_product(self):
+        result = identify_product("Apple Original iPhone 14 Empty Box - Charging Cable & SIM Pin Optional")
+        self.assertFalse(result["is_resale_item"])
+
+    def test_replacement_screen_is_not_a_resale_product(self):
+        result = identify_product("Genuine Original Apple iPhone 14 LCD Screen OLED Touch Display Grade A")
+        self.assertFalse(result["is_resale_item"])
+
+    def test_complete_phone_remains_a_resale_product(self):
+        result = identify_product("Apple iPhone 14 128GB Unlocked Smartphone")
+        self.assertTrue(result["is_resale_item"])
+
+    def test_non_standalone_item_cannot_be_strong_or_eligible(self):
+        profit = {"net_profit": 180, "roi": 600, "purchase_price": 27, "recommended": True}
+        identity = {"confidence": .9, "is_resale_item": False}
+        valuation = {"valuation_available": True, "confidence_score": 90, "sales_count": 10}
+        score = score_opportunity(profit, valuation, identity, {"risk_level": "Low"})
+        self.assertFalse(score["eligible"])
+        self.assertEqual(score["rating"], "PASS")
+
+    def test_ebay_tracking_parameters_are_removed(self):
+        url = "https://www.ebay.co.uk/itm/197876470884?_skw=iPhone&hash=abc"
+        self.assertEqual(_canonical_ebay_url(url), "https://www.ebay.co.uk/itm/197876470884")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
