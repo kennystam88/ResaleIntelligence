@@ -183,8 +183,19 @@ async def startup():
     else:
         logger.warning("DATABASE_DIAGNOSTIC backend=sqlite DATABASE_URL_is_missing_or_empty")
 
+    logger.info("STARTUP_STAGE database_initialise_begin")
     initialise_database()
-    seed_demo_data()
+    logger.info("STARTUP_STAGE database_initialise_complete")
+
+    seed_demo_enabled = os.getenv("SEED_DEMO_DATA", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+    if seed_demo_enabled:
+        logger.info("STARTUP_STAGE demo_seed_begin")
+        seed_demo_data()
+        logger.info("STARTUP_STAGE demo_seed_complete")
+    else:
+        logger.info("STARTUP_STAGE demo_seed_skipped reason=SEED_DEMO_DATA_not_true")
 
     with closing(get_connection()) as connection:
         counts = {}
