@@ -4,7 +4,7 @@ import asyncio
 from contextlib import closing
 from html import escape
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from fastapi.responses import HTMLResponse
 
 from database import get_connection, initialise_database
@@ -338,11 +338,18 @@ def build_opportunities():
 
 
 @app.get("/api/opportunities")
-def opportunities_api():
+def opportunities_api(
+    limit: int = Query(default=25, ge=1, le=100, description="Maximum records to return (1–100)"),
+    offset: int = Query(default=0, ge=0, description="Number of ranked records to skip")
+):
+    rows = build_opportunities()
+    rows.sort(key=lambda row: row["score"]["score"], reverse=True)
+    total = len(rows)
+    page = rows[offset:offset + limit]
 
     output = []
 
-    for row in build_opportunities():
+    for row in page:
 
         item = row["item"]
         profit = row["profit"]
@@ -365,7 +372,14 @@ def opportunities_api():
             "demo": bool(item["is_demo"])
         })
 
-    return output
+    return {
+        "total": total,
+        "returned": len(output),
+        "limit": limit,
+        "offset": offset,
+        "has_more": offset + len(output) < total,
+        "opportunities": output
+    }
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -394,7 +408,13 @@ def dashboard():
 
     table_rows = []
 
-    for row in opportunities:
+    display_opportunities = sorted(
+        opportunities,
+        key=lambda row: row["score"]["score"],
+        reverse=True
+    )[:50]
+
+    for row in display_opportunities:
 
         item = row["item"]
         valuation = row["valuation"]
@@ -526,6 +546,7 @@ through the Browse API. No asking price is treated as a sold price.
 </div>
 <h2>Opportunity assessment</h2>
 <p class="sub">
+Showing the 50 highest-scoring listings out of {len(opportunities)} tracked.<br>
 Target buy price: £15–£80 · Minimum net profit: £10 ·
 Minimum ROI: 20% · Scores are heuristic rankings, not guarantees.
 </p>
