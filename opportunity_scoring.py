@@ -40,8 +40,11 @@ def score_opportunity(profit_result, valuation=None, identity=None, condition=No
         reasons.append("Within target purchase budget")
     else:
         reasons.append(f"Outside target £{buy_min:.0f}–£{buy_max:.0f} purchase budget")
+    standalone_item = identity.get("is_resale_item", True)
+    if not standalone_item:
+        reasons.append("Rejected: listing is packaging, an accessory or a replacement part")
     eligible = (profit_result.get("recommended", False) and valuation.get("valuation_available", False)
-                and in_budget and risk != "High")
+                and in_budget and risk != "High" and standalone_item)
     score = round(max(0, min(100, score)), 1)
-    rating = "STRONG" if eligible and score >= 75 else ("REVIEW" if score >= 45 else "PASS")
+    rating = "PASS" if not standalone_item else ("STRONG" if eligible and score >= 75 else ("REVIEW" if score >= 45 else "PASS"))
     return {"score": score, "rating": rating, "reasons": reasons, "eligible": eligible}
