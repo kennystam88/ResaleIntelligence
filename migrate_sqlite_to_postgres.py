@@ -67,10 +67,11 @@ def migrate(source_path=None, database_url=None):
                 sql.SQL(", ").join(map(sql.Identifier, columns)),
                 sql.SQL(", ").join(sql.Placeholder() for _ in columns),
             )
-            postgres.executemany(
-                insert,
-                [tuple(row[column] for column in columns) for row in rows],
-            )
+            with postgres.cursor() as cursor:
+                cursor.executemany(
+                    insert,
+                    [tuple(row[column] for column in columns) for row in rows],
+                )
             totals[table] = len(rows)
 
         for table in TABLES:
