@@ -54,11 +54,56 @@ POST body:
 
 The example values are illustrative. Replace them with real completed-sale evidence; never submit the example as a real sale.
 
-DATA RETENTION / RENDER
-The current Render service is on the free plan and uses the local SQLite database. Render's free service filesystem is ephemeral: data can be lost when the service restarts, redeploys or is moved to another host. The CSV export endpoint provides a manual backup of completed-sale records, but it does not make the live database persistent. Do not treat the current free deployment as a durable data store.
+DATABASE PERSISTENCE — NEON POSTGRESQL
+The application now supports:
+- SQLite for local development and tests (default when DATABASE_URL is absent).
+- PostgreSQL for hosted deployment (when DATABASE_URL is set).
+- Automatic PostgreSQL schema creation and safe additive schema migrations at startup.
+- A guarded one-time migration script: migrate_sqlite_to_postgres.py.
 
-A persistent Render disk requires a paid service. Alternatively, a managed PostgreSQL database would require a planned database migration and a suitable provider. No paid upgrade or external database has been enabled. Before collecting a substantial verified-sales dataset, choose and configure durable storage.
+Recommended hosting setup is Render Free + Neon Free. Neon Free currently includes
+100 compute-hours per project/month, 1 GB PostgreSQL storage and 5 GB monthly
+public network transfer. The compute automatically scales to zero after 5 minutes
+of inactivity. These limits can change; monitor usage in the Neon Console.
 
+NEON SETUP AND MIGRATION
+1. Create a free project at https://neon.com and create/select its main database branch.
+2. In Neon, open Connect and copy the POOLED connection string. Its hostname contains
+   "-pooler". Use this for the running Render web application.
+3. If you have a local SQLite database file that contains data you want to preserve,
+   download/update the project locally and install dependencies:
+     python -m pip install -r requirements.txt
+4. Set DATABASE_URL in your local PowerShell session to the Neon pooled connection
+   string (do not paste it into GitHub or ChatGPT):
+     $env:DATABASE_URL = "YOUR_NEON_POOLED_CONNECTION_STRING"
+5. If your SQLite file is not named resale_intelligence.db beside the project, set:
+     $env:DATABASE_PATH = "C:\\path\\to\\your\\resale_intelligence.db"
+6. Run the one-time migration:
+     python migrate_sqlite_to_postgres.py
+   It copies products, listings, price benchmarks, completed sales, profit
+   calculations, analysis results and eBay notification audit records. It refuses
+   to write if the target Neon database already contains data. The migration script
+   does not delete or alter the source SQLite file.
+7. In Render, open the service Environment settings and add DATABASE_URL with the
+   same Neon POOLED connection string. Save it and allow the service to redeploy.
+8. On startup, the application creates/updates its PostgreSQL schema and uses Neon
+   instead of local SQLite. Leave DATABASE_PATH unset on Render.
+9. Check the application health, scanner status and opportunity endpoints after
+   the coordinated test phase.
+
+IMPORTANT DATA-MIGRATION LIMITATION
+The migration script copies a SQLite file available to the computer running the
+script. It does not remotely extract Render's ephemeral SQLite database. If the
+only important data is currently on Render and not in your local SQLite file,
+do not assume this script will preserve it. The old Render filesystem is ephemeral
+and may already have lost data after a restart or redeploy. The new Neon database
+will be durable within its plan limits; it will not restore data that is no longer
+available.
+
+Use the Neon pooled connection string for the web app. Neon recommends a direct
+connection for migrations that require a stable session; this migration script
+uses ordinary transactional inserts and can use the pooled URL. Keep both the
+pooled and direct URLs private.
 RENDER ENVIRONMENT VARIABLES
 Already required for live eBay scanning:
 - EBAY_CLIENT_ID
@@ -72,6 +117,7 @@ Already required for live eBay scanning:
 Optional:
 - EBAY_SEARCH_TERMS (comma-separated override for the built-in terms)
 - RESALE_ADMIN_TOKEN (required to enable protected manual sale import/export)
+- DATABASE_URL (Neon PostgreSQL connection string; use the pooled hostname in Render)
 
 Do not put credentials in GitHub. Keep .env, database files and secrets out of the repository.
 
@@ -84,9 +130,8 @@ Run from the project directory after dependencies are installed:
 
 
 NOT YET IMPLEMENTED
-- Automatic completed-sale data acquisition.
 - Automatic ingestion from Gumtree, Facebook Marketplace or Vinted.
-- Durable database storage on the current free Render service.
+- Automatic completed-sale data acquisition.
 - Comprehensive product catalogue/variant matching.
 - Automatic identification of ended/removed eBay listings.
 - Image-based condition assessment or physical testing.
