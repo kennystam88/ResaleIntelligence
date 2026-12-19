@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from statistics import median
 
 from database import get_connection
+from product_matching import title_matches_product
 
 
 MINIMUM_SALES = 3
@@ -80,9 +81,13 @@ def get_market_valuation(product_id, target_condition=None):
     connection = get_connection()
 
     try:
+        product = connection.execute(
+            "SELECT brand, model FROM products WHERE id = ?",
+            (product_id,)
+        ).fetchone()
         sales = connection.execute(
             """
-            SELECT sale_price, condition, sold_at
+            SELECT title, sale_price, condition, sold_at
             FROM completed_sales
             WHERE product_id = ?
             AND verified = 1
@@ -95,11 +100,31 @@ def get_market_valuation(product_id, target_condition=None):
     finally:
         connection.close()
 
+    if not product:
+        return {
+            "product_id": product_id,
+            "valuation_available": False,
+            "reason": "Product record not found."
+        }
+
+    brand = product["brand"]
+    model = product["model"]
+    matched_sales = []
+    mismatched_sales = 0
+    for sale in sales:
+        if title_matches_product(sale["title"], brand, model):
+            matched_sales.append(sale)
+        else:
+            mismatched_sales += 1
+    sales = matched_sales
+
     if not sales:
         return {
             "product_id": product_id,
             "valuation_available": False,
-            "reason": "No verified completed sales found."
+            "sales_count": 0,
+            "mismatched_sales_excluded": mismatched_sales,
+            "reason": "No verified completed sales match the exact product model."
         }
 
     target = normalise_condition(target_condition)
@@ -167,6 +192,7 @@ def get_market_valuation(product_id, target_condition=None):
             "valuation_available": False,
             "sales_count": sales_count,
             "outliers_removed": outliers_removed,
+            "mismatched_sales_excluded": mismatched_sales,
             "reason": "Insufficient comparable sales. Minimum required: 3."
         }
 
@@ -236,6 +262,7 @@ def get_market_valuation(product_id, target_condition=None):
         "maximum_price": round(max(prices), 2),
         "sales_count": sales_count,
         "raw_sales_count": raw_count,
+        "mismatched_sales_excluded": mismatched_sales,
         "outliers_removed": outliers_removed,
         "exact_matches": exact_matches,
         "adjusted_matches": adjusted_matches,
