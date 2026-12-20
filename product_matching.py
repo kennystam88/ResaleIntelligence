@@ -63,7 +63,7 @@ def title_matches_product(title, brand, model):
     for token in title_tokens[suffix_index:suffix_index + 4]:
         if token in _VARIANT_SUFFIXES:
             return False
-        if token in ignored_intervening or token.isdigit():
+        if token in ignored_intervening or token.isdigit() or re.fullmatch(r"\d+(?:gb|tb)", token):
             continue
         # Stop at the first unrelated descriptor to avoid treating
         # unrelated later words as a model suffix.
