@@ -74,6 +74,25 @@ class MarketValuationTests(unittest.TestCase):
         self.assertEqual(result["median_price"], 110)
         self.assertEqual(result["mismatched_sales_excluded"], 1)
 
+    def test_console_storage_capacity_is_matched(self):
+        self.connection.execute("UPDATE products SET category='Games Consoles' WHERE id=?", (self.product_id,))
+        now = datetime.now(timezone.utc).isoformat()
+        for i, price in enumerate([200, 210, 220]):
+            self.connection.execute("""INSERT INTO completed_sales
+                (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+                VALUES (?,?,?,?,?,?,?,?)""",
+                (self.product_id,"eBay",f"TEST Temporary 1TB console sale {i}",price,"Used",now,"Synthetic",1))
+        self.connection.execute("""INSERT INTO completed_sales
+            (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+            VALUES (?,?,?,?,?,?,?,?)""",
+            (self.product_id,"eBay","TEST Temporary 2TB console",350,"Used",now,"Synthetic",1))
+        self.connection.commit()
+        result = get_market_valuation(self.product_id, "Used", 1024)
+        self.assertTrue(result["valuation_available"])
+        self.assertEqual(result["sales_count"], 3)
+        self.assertEqual(result["median_price"], 210)
+        self.assertEqual(result["mismatched_sales_excluded"], 1)
+
     def test_ambiguous_target_storage_capacity_is_blocked(self):
         self.connection.execute("UPDATE products SET category='Computers' WHERE id=?", (self.product_id,))
         self.add_sales([100,110,120])
