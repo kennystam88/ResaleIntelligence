@@ -86,6 +86,7 @@ class SoldCompsImportTests(unittest.TestCase):
             "INSERT INTO products (brand,model,category) VALUES (?,?,?)",
             ("Apple", "iPhone 14", "Phones and Tablets"),
         ).lastrowid
+        self.connection.commit()
         payload = self.payload()
         payload["count"] = 1
         payload["items"] = [{
