@@ -4,6 +4,16 @@ from product_matching import title_matches_product
 
 
 class ProductMatchingTests(unittest.TestCase):
+    def test_playstation_slim_is_not_standard_playstation_5(self):
+        self.assertFalse(title_matches_product(
+            "Sony PlayStation 5 Slim 1TB", "Sony", "PlayStation 5"
+        ))
+
+    def test_playstation_digital_is_not_disc_model(self):
+        self.assertFalse(title_matches_product(
+            "Sony PlayStation 5 Digital Edition", "Sony", "PlayStation 5 Disc Edition"
+        ))
+
     def test_exact_iphone_14_matches(self):
         self.assertTrue(title_matches_product(
             "Apple iPhone 14 128GB Midnight Unlocked", "Apple", "iPhone 14"
