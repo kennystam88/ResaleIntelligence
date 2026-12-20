@@ -54,7 +54,13 @@ def title_matches_product(title, brand, model):
     if not title_tokens or not model_tokens:
         return False
     if brand_tokens and _find_sequence(title_tokens, brand_tokens) is None:
-        return False
+        family = {("apple",): "iphone", ("samsung",): "galaxy", ("sony",): "playstation"}.get(tuple(brand_tokens))
+        if not family or not model_tokens or model_tokens[0] != family or family not in title_tokens:
+            return False
+        from product_identifier import BRANDS
+        if any(_find_sequence(title_tokens, _tokens(other)) is not None for other in BRANDS
+               if _tokens(other) != brand_tokens):
+            return False
 
     # Some legacy product records store the brand twice, e.g. brand="Dyson",
     # model="Dyson V7". Remove that redundant prefix before matching.

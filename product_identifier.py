@@ -43,7 +43,8 @@ MODEL_PATTERNS = (
     re.compile(r"\b(?:DCD|DCH|DCF|DTD|DCS)\d{3,4}\b", re.I),
     re.compile(r"\b(?:980\s?PRO|990\s?PRO|SN\d{3,4}[A-Z]?|KC\d{4}|MX\d{3,4})\b", re.I),
     re.compile(r"\b(?:ThinkCentre|OptiPlex|EliteDesk)\s+[A-Z]?\d{3,4}[A-Z]?\b", re.I),
-    re.compile(r"\biPhone\s+\d{1,2}(?:\s+(?:Pro\s?Max|Pro|Plus|Mini))?\b", re.I),
+    re.compile(r"\biPhone\s+(?:\d{1,2}|XS|XR|X|SE)(?:\s+(?:Pro\s?Max|Pro|Plus|Mini|2020|2022))?\b", re.I),
+    re.compile(r"\b(?:CMK|CMW|KF|CT)[A-Z0-9]{5,18}\b", re.I),
     re.compile(r"\bPlayStation\s?[45](?:\s+(?:Pro|Slim|Digital(?:\s+Edition)?|Disc(?:\s+Edition)?))?\b", re.I),
 )
 NON_STANDALONE_TERMS = (
@@ -95,6 +96,12 @@ def identify_product(title, condition=""):
                   if re.search(rf"(?<![A-Za-z0-9]){re.escape(candidate)}(?![A-Za-z0-9])", text, re.I)), None)
     model = next((re.sub(r"\s+", " ", match.group(0)).strip()
                   for pattern in MODEL_PATTERNS if (match := pattern.search(text))), None)
+    if not brand and model:
+        for prefix, maker in (("iphone ", "Apple"), ("galaxy ", "Samsung"),
+                              ("playstation ", "Sony")):
+            if model.casefold().startswith(prefix):
+                brand = maker
+                break
     confidence = 0.2 + (0.35 if category != "Other / Unclassified" else 0) + (0.2 if brand else 0) + (0.25 if model else 0)
     flags = [message for term, message in RISK_TERMS.items() if term in normalized]
     standalone = is_standalone_resale_item(title)

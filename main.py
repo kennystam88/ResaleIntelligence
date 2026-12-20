@@ -22,7 +22,7 @@ from product_matching import extract_storage_capacity, has_storage_capacity, tit
 from opportunity_scoring import score_opportunity
 from product_identifier import assess_condition, identify_product, is_primary_product_sale, is_standalone_resale_item
 from profit_calculator import calculate_max_purchase_price, calculate_profit
-from evidence_queue import build_evidence_queue
+from evidence_queue import build_evidence_queue, build_identification_queue
 from sold_collection import run_collection_forever, collection_status
 from listing_freshness import FRESHNESS_HOURS, is_recently_seen, freshness_summary
 from email_alerts import run_email_alerts_forever, email_alert_status
@@ -426,7 +426,9 @@ def build_opportunities(screening=None):
             if item["product_id"]
             else {
                 "valuation_available": False,
-                "reason": "No product record"
+                "reason": "Cannot match a product record. Confirm the exact brand and model."
+                          if not identity.get("brand") or not identity.get("model")
+                          else "Product identified but no saved product match. Awaiting the next scan."
             }
         )
 
@@ -487,6 +489,8 @@ def build_opportunities(screening=None):
             buy_min=rules.min_buy,
             buy_max=rules.max_buy
         )
+        if profit is None and valuation.get("reason"):
+            score["reasons"].append(valuation["reason"])
 
         if score["eligible"] and not (identity.get("brand") and identity.get("model")
                 and title_matches_product(item["title"], item["brand"], item["model"])):
@@ -597,13 +601,22 @@ def opportunity_alerts(rows):
 
 @app.get("/api/evidence-queue")
 def evidence_queue_api(limit: int = Query(default=25, ge=1, le=100)):
-    queue = build_evidence_queue(build_opportunities(), _listing_storage_capacity)
-    return {"total": len(queue), "models": queue[:limit]}
+    opportunities = build_opportunities()
+    queue = build_evidence_queue(opportunities, _listing_storage_capacity)
+    identification = build_identification_queue(opportunities)
+    return {"total": len(queue), "models": queue[:limit], "identification_total": len(identification),
+            "identification": identification[:limit]}
 
 
 @app.get("/evidence", response_class=HTMLResponse)
 def evidence_page():
-    queue = build_evidence_queue(build_opportunities(), _listing_storage_capacity)
+    opportunities = build_opportunities()
+    queue = build_evidence_queue(opportunities, _listing_storage_capacity)
+    identification = build_identification_queue(opportunities)
+    identity_rows = "".join(
+        f'<tr><td>{escape(e["title"])}</td><td>{escape(", ".join(e["missing"]))}</td>'
+        f'<td>{e["count"]}</td><td>£{e["lowest_price"]:.2f}</td></tr>'
+        for e in identification[:50])
     rows = []
     for entry in queue[:50]:
         rows.append(
@@ -625,7 +638,11 @@ they are not automatically recorded as verified sales.</p>
 <div class="scroll"><table><thead><tr><th>Model</th><th>Condition</th><th>Listings</th><th>Lowest buy</th>
 <th>Verified sales</th><th>Research</th></tr></thead><tbody>""" +
         ("".join(rows) or '<tr><td colspan="6">No models currently need research.</td></tr>') +
-        "</tbody></table></div></html>")
+        "</tbody></table></div><h2>Identification needed</h2>"
+        "<p>These listings lack a reliable product match. Confirm the exact model before researching sold prices.</p>"
+        "<div class=\"scroll\"><table><thead><tr><th>Listing</th><th>Missing</th><th>Count</th><th>Lowest price</th>"
+        "</tr></thead><tbody>" + (identity_rows or '<tr><td colspan="4">No unmatched listings.</td></tr>')
+        + "</tbody></table></div></html>")
 
 
 @app.get("/api/alerts")

@@ -203,6 +203,17 @@ def _get_or_create_product(connection, identity):
 
 
 def scan_once():
+    # Revisit older discoveries after identification rules improve.
+    with closing(get_connection()) as connection:
+        pending = connection.execute("""SELECT id, title, condition FROM listings
+            WHERE product_id IS NULL AND COALESCE(is_demo,0)=0 AND listing_status='active'
+            AND marketplace='eBay UK' ORDER BY id DESC""").fetchall()
+        for listing in pending:
+            identity = identify_product(listing["title"], listing["condition"])
+            if identity["is_resale_item"] and identity["brand"] and identity["model"]:
+                product_id = _get_or_create_product(connection, identity)
+                connection.execute("UPDATE listings SET product_id=? WHERE id=?", (product_id, listing["id"]))
+        connection.commit()
     settings = apply_studio_preferences(apply_buying_rules(scanner_settings(), saved_rules()))
     if not settings["search_terms"]:
         raise RuntimeError("No search terms match the selected categories.")
