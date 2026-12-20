@@ -168,3 +168,22 @@ apply to imported sales. The provider is independent of eBay.
 
 The dashboard's Top 10 bargains and opportunity API rank eligible listings by estimated
 net profit, then ROI. Listings without sufficient evidence remain in review or unrated.
+
+Listing freshness, Top 10 and email alerts
+-----------------------------------------
+The scanner records when an eBay listing was last seen. Listings not seen in
+48 hours are excluded from the shortlist. Search results are capped, so this
+means availability is unconfirmed, not that the listing has definitely ended.
+A listing can return to the shortlist when seen again.
+
+Open /bargains for the detailed Top 10. Only eligible, evidence-backed listings
+are shown. Check /api/listing-freshness for the freshness summary.
+
+Email alerts are off by default. To enable a daily digest, configure
+EMAIL_ALERTS_ENABLED=true, ALERT_EMAIL_TO, ALERT_EMAIL_FROM, SMTP_HOST and
+SMTP_PORT (default 465). SMTP_USERNAME and SMTP_PASSWORD are optional when the
+relay requires them. Use the email provider's settings in the deployment
+configuration. /api/email-alerts/status reports whether alerts are configured.
+A digest contains up to ten newly strong opportunities. Listings already
+reserved for a delivery are not sent again. An uncertain delivery is recorded
+for review to avoid duplicate messages.

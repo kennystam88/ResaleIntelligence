@@ -108,6 +108,12 @@ def _initialise_sqlite(connection):
         id TEXT PRIMARY KEY, product_id BIGINT NOT NULL, status TEXT NOT NULL,
         imported INTEGER DEFAULT 0, started_at TEXT NOT NULL
     )""")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS email_alert_runs (
+        id TEXT PRIMARY KEY, status TEXT NOT NULL, started_at TEXT NOT NULL
+    )""")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS email_alert_items (
+        id TEXT PRIMARY KEY, run_id TEXT NOT NULL
+    )""")
     cursor.execute("""CREATE TABLE IF NOT EXISTS products (
         id INTEGER PRIMARY KEY AUTOINCREMENT, brand TEXT, model TEXT,
         category TEXT, description TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -158,6 +164,7 @@ def _initialise_sqlite(connection):
     )""")
 
     _ensure_sqlite_column(cursor, "listings", "is_demo", "INTEGER DEFAULT 0")
+    _ensure_sqlite_column(cursor, "listings", "last_seen_at", "TEXT")
     _ensure_sqlite_column(cursor, "profit_calculations", "return_allowance", "REAL DEFAULT 0")
     _ensure_sqlite_column(cursor, "profit_calculations", "selling_fee_rate", "REAL DEFAULT 0.135")
 
@@ -169,6 +176,12 @@ def _initialise_sqlite(connection):
 
 def _initialise_postgres(connection):
     statements = [
+        """CREATE TABLE IF NOT EXISTS email_alert_runs (
+            id TEXT PRIMARY KEY, status TEXT NOT NULL, started_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS email_alert_items (
+            id TEXT PRIMARY KEY, run_id TEXT NOT NULL
+        )""",
         """CREATE TABLE IF NOT EXISTS sold_collection_runs (
             id TEXT PRIMARY KEY, product_id BIGINT NOT NULL, status TEXT NOT NULL,
             imported INTEGER DEFAULT 0, started_at TEXT NOT NULL
@@ -240,6 +253,7 @@ def _initialise_postgres(connection):
     }
     required_columns = (
         ("listings", "is_demo", "INTEGER DEFAULT 0"),
+        ("listings", "last_seen_at", "TEXT"),
         ("profit_calculations", "return_allowance", "DOUBLE PRECISION DEFAULT 0"),
         ("profit_calculations", "selling_fee_rate", "DOUBLE PRECISION DEFAULT 0.135"),
     )

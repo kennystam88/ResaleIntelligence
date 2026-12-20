@@ -2,6 +2,7 @@
 import os
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 from contextlib import closing
 from pathlib import Path
@@ -95,6 +96,22 @@ class ScanFlowTests(unittest.TestCase):
         with closing(database.get_connection()) as connection:
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM completed_sales").fetchone()[0], 0)
 
+    def test_stale_listing_is_excluded_and_can_reappear(self):
+        with patch.object(ebay_scanner, "_search_items", return_value=[self.item(25, 5)]):
+            ebay_scanner.scan_once()
+        with closing(database.get_connection()) as connection:
+            connection.execute("UPDATE listings SET last_seen_at=?", (
+                (datetime.now(timezone.utc) - timedelta(hours=49)).isoformat(),))
+            connection.commit()
+        self.assertEqual(main.opportunities_api(limit=10, offset=0)["total"], 0)
+        with patch.object(ebay_scanner, "_search_items", return_value=[]):
+            ebay_scanner.scan_once()
+        self.assertEqual(main.listing_freshness_status()["unconfirmed_or_stale"], 1)
+        with patch.object(ebay_scanner, "_search_items", return_value=[self.item(25, 5)]):
+            self.assertEqual(ebay_scanner.scan_once(), 0)
+        self.assertEqual(main.listing_freshness_status()["recent"], 1)
+        self.assertEqual(main.opportunities_api(limit=10, offset=0)["total"], 1)
+
     def test_verified_sales_produce_profit_and_alert(self):
         with patch.object(ebay_scanner, "_search_items", return_value=[self.item(25, 5)]):
             ebay_scanner.scan_once()
@@ -114,6 +131,7 @@ class ScanFlowTests(unittest.TestCase):
         self.assertEqual(alerts["total"], 1)
         self.assertEqual(alerts["alerts"][0]["listing_id"], opportunity["listing_id"])
         self.assertIn("Top 10 bargains", main.dashboard().body.decode())
+        self.assertIn("DeWalt DCD796", main.bargains_page().body.decode())
 
 
 if __name__ == "__main__":

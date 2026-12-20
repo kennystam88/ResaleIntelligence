@@ -7,13 +7,14 @@ import re
 import time
 from dotenv import load_dotenv
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from database import get_connection
 from product_identifier import identify_product
+from listing_freshness import FRESHNESS_HOURS
 
 # Load local .env for direct scanner use; hosted environments use service env vars.
 load_dotenv()
@@ -152,6 +153,7 @@ def scan_once():
     if settings["min_price"] < 0 or settings["max_price"] <= settings["min_price"]:
         raise RuntimeError("eBay scan price limits are invalid.")
     _STATUS["last_started"] = datetime.now(timezone.utc).isoformat()
+    seen_at = datetime.now(timezone.utc)
     token = _get_access_token(settings)
     added = 0
     with closing(get_connection()) as connection:
@@ -194,8 +196,8 @@ def scan_once():
                 if not in_budget:
                     if existing:
                         connection.execute("""UPDATE listings SET title=?, purchase_price=?,
-                            condition=?, listing_status='outside_budget' WHERE id=?""",
-                            (title, acquisition, condition, existing["id"]))
+                            condition=?, listing_status='outside_budget', last_seen_at=? WHERE id=?""",
+                            (title, acquisition, condition, seen_at.isoformat(), existing["id"]))
                     continue
                 identity = identify_product(title, condition)
                 product_id = _get_or_create_product(connection, identity)
@@ -204,14 +206,20 @@ def scan_once():
                     # changed listing must not retain an obsolete product link.
                     connection.execute(
                         """UPDATE listings
-                           SET product_id=?, title=?, purchase_price=?, condition=?, listing_status='active'
+                           SET product_id=?, title=?, purchase_price=?, condition=?, listing_status='active', last_seen_at=?
                            WHERE id=?""",
-                        (product_id, title, acquisition, condition, existing["id"])
+                        (product_id, title, acquisition, condition, seen_at.isoformat(), existing["id"])
                     )
                     continue
-                connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo) VALUES (?,?,?,?,?,?,0)",
-                    (product_id, "eBay UK", title, canonical_url, acquisition, condition))
+                connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo,last_seen_at) VALUES (?,?,?,?,?,?,0,?)",
+                    (product_id, "eBay UK", title, canonical_url, acquisition, condition, seen_at.isoformat()))
                 added += 1
+        # Search results are capped, so absence only means the listing has not
+        # been seen recently. It does not establish that the item has ended.
+        connection.execute("""UPDATE listings SET listing_status='stale'
+            WHERE marketplace='eBay UK' AND COALESCE(is_demo, 0)=0 AND listing_status='active'
+            AND (last_seen_at IS NULL OR last_seen_at < ?)""",
+            ((seen_at - timedelta(hours=FRESHNESS_HOURS)).isoformat(),))
         connection.commit()
     _STATUS.update(last_finished=datetime.now(timezone.utc).isoformat(), last_added=added,
                    total_added=_STATUS["total_added"] + added, last_error=None)

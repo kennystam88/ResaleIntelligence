@@ -23,6 +23,8 @@ from product_identifier import assess_condition, identify_product, is_primary_pr
 from profit_calculator import calculate_max_purchase_price, calculate_profit
 from evidence_queue import build_evidence_queue
 from sold_collection import run_collection_forever, collection_status
+from listing_freshness import FRESHNESS_HOURS, is_recently_seen, freshness_summary
+from email_alerts import run_email_alerts_forever, email_alert_status
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("resale_intelligence")
@@ -215,11 +217,13 @@ async def startup():
     app.state.scanner_task = asyncio.create_task(run_scanner_forever())
     app.state.collection_task = asyncio.create_task(run_collection_forever(
         lambda: build_evidence_queue(build_opportunities(), _listing_storage_capacity)))
+    app.state.email_task = asyncio.create_task(run_email_alerts_forever(
+        lambda: opportunity_alerts(build_opportunities())))
 
 
 @app.on_event("shutdown")
 async def shutdown():
-    for name in ("scanner_task", "collection_task"):
+    for name in ("scanner_task", "collection_task", "email_task"):
         task = getattr(app.state, name, None)
         if task:
             task.cancel()
@@ -267,6 +271,7 @@ def build_opportunities(screening=None):
                 l.title,
                 l.marketplace,
                 l.listing_url,
+                l.last_seen_at,
                 l.purchase_price,
                 l.condition,
                 l.is_demo,
@@ -298,6 +303,9 @@ def build_opportunities(screening=None):
     seen_listing_keys = set()
     for listing in listings:
         listing = dict(listing)
+        if (not listing["is_demo"] and listing["marketplace"] == "eBay UK"
+                and not is_recently_seen(listing["last_seen_at"])):
+            continue
         key = _listing_dedupe_key(listing)
         if key in seen_listing_keys:
             continue
@@ -470,6 +478,42 @@ def sold_collection_status():
     return collection_status()
 
 
+@app.get("/api/listing-freshness")
+def listing_freshness_status():
+    return freshness_summary()
+
+
+@app.get("/api/email-alerts/status")
+def email_alerts_status():
+    return email_alert_status()
+
+
+@app.get("/bargains", response_class=HTMLResponse)
+def bargains_page():
+    rows = sorted((row for row in build_opportunities() if not row["item"]["is_demo"]
+                   and row["score"]["eligible"]), key=opportunity_rank, reverse=True)[:10]
+    cards = []
+    for rank, row in enumerate(rows, 1):
+        item, profit, evidence = row["item"], row["profit"], row["valuation"]
+        link = item["listing_url"] or ""
+        title = escape(item["title"])
+        if link.startswith(("https://www.ebay.", "https://ebay.")):
+            title = f'<a href="{escape(link, quote=True)}">{title}</a>'
+        cards.append(f'<article><h2>{rank}. {title}</h2><p>Buy £{item["purchase_price"]:.2f} · '
+                     f'Estimated resale £{row["resale"]:.2f} · Net profit £{profit["net_profit"]:.2f} · '
+                     f'ROI {profit["roi"]:.1f}%</p><p>{evidence.get("sales_count", 0)} comparable sales · '
+                     f'Confidence {evidence.get("confidence_score", 0):.0f}/100 · '
+                     f'Risk {escape(row["condition"]["risk_level"])}</p>'
+                     f'<p>Last seen {escape(str(item["last_seen_at"] or "Unknown"))}</p></article>')
+    return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Top bargains</title>
+<style>body{font:16px system-ui;background:#101827;color:#f8fafc;padding:24px}a{color:#93c5fd}
+article{background:#1e293b;padding:16px;margin:16px 0;border-radius:8px}h2{font-size:20px}</style>
+<a href="/">Back to dashboard</a><h1>Top 10 bargains</h1>
+<p>Eligible listings ranked by estimated net profit, then ROI. Verify condition and costs before buying.</p>"""
+        + ("".join(cards) or "<p>No listings currently meet the BUY checks.</p>") + "</html>")
+
+
 def opportunity_alerts(rows):
     return sorted(
         (row for row in rows if not row["item"]["is_demo"]
@@ -544,6 +588,7 @@ def opportunities_api(
             "listing_id": item["id"],
             "title": item["title"],
             "listing_url": item["listing_url"],
+            "last_seen_at": item["last_seen_at"],
             "marketplace": item["marketplace"],
             "purchase_price": item["purchase_price"],
             "resale_estimate": row["resale"],
@@ -575,6 +620,8 @@ def dashboard(view: str = "all"):
     opportunities = build_opportunities(screening)
     status = get_scanner_status()
     sold_status = collection_status()
+    freshness = freshness_summary()
+    email_status = email_alert_status()
 
     real_count = sum(
         1 for r in opportunities if not r["item"]["is_demo"]
@@ -691,7 +738,8 @@ def dashboard(view: str = "all"):
         table_rows.append(
             "<tr>"
             f"<td>{listing_cell}"
-            f"<small>{escape(item['marketplace'] or '')}</small></td>"
+            f"<small>{escape(item['marketplace'] or '')}</small>"
+            f"<small>Last seen: {escape(str(item['last_seen_at'] or 'Unknown'))}</small></td>"
             f"<td>{escape(item['category'] or row['identity']['category'] or '')}</td>"
             f"<td>£{buy:.2f}</td>"
             f"<td>{resale}<small>{escape(evidence)}</small></td>"
@@ -758,6 +806,8 @@ td small{{display:block;color:#9ca3af;margin-top:5px;max-width:260px;line-height
 <header>RESALE INTELLIGENCE</header>
 <main>
 <div class="notice">{escape(scanner_message)}</div>
+<p class="sub">Listings not seen in the last {FRESHNESS_HOURS} hours are excluded. Search absence does not confirm an item has ended.</p>
+<p class="sub">{freshness["recent"]} recently seen · {freshness["unconfirmed_or_stale"]} unconfirmed or stale.</p>
 <div class="notice">
 {("No listings currently qualify as verified BUY candidates. The app is keeping them out of the buy list until matching completed-sale evidence is strong enough." if eligible_count == 0 else f"{eligible_count} listing(s) currently pass the BUY checks.")}
 Sold-price evidence is separate from active asking prices; do not treat an asking price as a completed sale.
@@ -771,6 +821,7 @@ Sold-price evidence is separate from active asking prices; do not treat an askin
 <div class="card"><h3>Verified candidate profit</h3><div class="value">£{estimated_profit:.2f}</div></div>
 </div>
 <h2>Top 10 bargains</h2>
+<p><a href="/bargains">Open detailed bargain shortlist</a></p>
 <p class="sub">{len(alerts)} strong alerts. Eligible listings are ranked by estimated net profit, then ROI.</p>
 {alert_list}
 {('<p>No listings currently pass the BUY checks.</p>' if not top_bargains else '')}
@@ -778,6 +829,8 @@ Sold-price evidence is separate from active asking prices; do not treat an askin
 <p><a href="/evidence">Research sold-price evidence</a></p>
 <p class="sub">Automatic sold collection · {"Enabled" if sold_status["enabled"] and sold_status["provider_configured"] else "Not active"}
 · <a href="/api/sold-collection/status">Collection status</a></p>
+<p class="sub">Email alerts · {"Enabled" if email_status["enabled"] and email_status["configured"] else "Not active"}
+· <a href="/api/email-alerts/status">Email status</a></p>
 <p class="sub">{screening.get('excluded', 0)} accessory or component listings excluded from the shortlist.</p>
 <nav aria-label="Opportunity filters">
 <a href="/?view=all">All</a> · <a href="/?view=buy">BUY</a> ·
