@@ -131,6 +131,7 @@ if (typeof document!=="undefined") {
   function indexEvidence() {
     evidenceIndex=new Map();
     for (const r of reviewed) {
+      if (r.excluded) continue;
       const g=ResaleResearch.group(r);
       if (!g) continue;
       if (!evidenceIndex.has(g.key)) evidenceIndex.set(g.key,[]);
@@ -148,13 +149,13 @@ if (typeof document!=="undefined") {
   function scheduleCalculation() {
     const current=++revision;
     clearTimeout(calculationTimer); serverResults=null;
-    if (!reviewed.length || !listings.length) {
+    if (!reviewed.some(r=>!r.excluded) || !listings.length) {
       $("researchCalculationStatus").textContent="Add reviewed sales to calculate personal rankings."; return;
     }
     $("researchCalculationStatus").textContent="Recalculating with the app’s valuation and scoring rules…";
     calculationTimer=setTimeout(async()=>{
       try {
-        const sales=reviewed.map(r=>Object.fromEntries(
+        const sales=reviewed.filter(r=>!r.excluded).map(r=>Object.fromEntries(
           ["brand","model","category","condition","title","sale_price","sold_at","evidence_url"].map(k=>[k,r[k]])));
         const response=await fetch("/api/personal-assessments",{method:"POST",
           headers:{"Content-Type":"application/json"},body:JSON.stringify({sales,costs:costs()})});
@@ -222,7 +223,10 @@ if (typeof document!=="undefined") {
     if (!reviewed.length) records.append(el("p","No reviewed sales recorded yet.","muted"));
     for (const [i,r] of reviewed.entries()) {
       const line=el("p",[r.brand,r.model,r.condition,r.specification,money(r.sale_price),r.sold_at].filter(Boolean).join(" · ")+" ");
-      line.append(button("Remove",()=>{reviewed.splice(i,1);indexEvidence();storeResearch();scheduleCalculation();renderResearch();render();}));
+      if (r.excluded) line.append(el("small"," · Excluded "));
+      line.append(button(r.excluded ? "Restore" : "Exclude from ranking",()=>{
+        r.excluded=!r.excluded;indexEvidence();storeResearch();scheduleCalculation();renderResearch();render();
+      }));
       records.append(line);
     }
     const ranking=$("personalRanking"); ranking.replaceChildren();
@@ -268,7 +272,7 @@ if (typeof document!=="undefined") {
     const g=selectedGroup();
     downloadCSV("sold-research-template.csv",g ? [{...g,marketplace:"eBay UK",postage_price:0}] : []);
   };
-  $("researchExport").onclick=()=>downloadCSV("reviewed-sold-evidence.csv",reviewed);
+  $("researchExport").onclick=()=>downloadCSV("reviewed-sold-evidence.csv",reviewed.filter(r=>!r.excluded));
   $("researchImport").onclick=()=>$("researchFile").click();
   $("researchFile").onchange=async e=>{
     pending=[]; $("importReview").hidden=true; $("importConfirm").checked=false;
