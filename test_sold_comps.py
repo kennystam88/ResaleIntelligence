@@ -7,7 +7,7 @@ from unittest.mock import patch
 import database
 from database import get_connection, initialise_database
 from fastapi import HTTPException
-from sold_comps import sync_product_sales
+from sold_comps import sync_product_sales, _select_candidate_products
 
 
 class SoldCompsImportTests(unittest.TestCase):
@@ -163,6 +163,37 @@ class SoldCompsImportTests(unittest.TestCase):
         result = sync_product_sales(self.product_id, 10, "test-admin-token")
         self.assertEqual(result["sales_imported"], 0)
         self.assertEqual(self.connection.execute("SELECT COUNT(*) FROM completed_sales").fetchone()[0], 1)
+
+    def test_candidate_selector_excludes_accessory_only_listings(self):
+        accessory_id = self.connection.execute(
+            "INSERT INTO products (brand,model,category) VALUES (?,?,?)",
+            ("Apple", "iPhone 14 Plus", "Phones and Tablets"),
+        ).lastrowid
+        console_id = self.connection.execute(
+            "INSERT INTO products (brand,model,category) VALUES (?,?,?)",
+            ("Sony", "PlayStation 5", "Games Consoles"),
+        ).lastrowid
+        vacuum_id = self.connection.execute(
+            "INSERT INTO products (brand,model,category) VALUES (?,?,?)",
+            ("Dyson", "Dyson V7", "Home Appliances"),
+        ).lastrowid
+        for product_id, title in (
+            (accessory_id, "iPhone 14 Plus Soft OLED Display Touch Screen Replacement"),
+            (console_id, "Funko Fusion Sony PlayStation 5 PS5 Game"),
+            (vacuum_id, "Dyson V7 Animal Cordless Vacuum Cleaner"),
+        ):
+            self.connection.execute(
+                """INSERT INTO listings
+                (product_id,marketplace,title,purchase_price,listing_status,is_demo)
+                VALUES (?,?,?,?,?,?)""",
+                (product_id, "eBay UK", title, 30, "active", 0),
+            )
+        self.connection.commit()
+        candidates = _select_candidate_products(self.connection, 3)
+        candidate_ids = [item["id"] for item in candidates]
+        self.assertIn(vacuum_id, candidate_ids)
+        self.assertNotIn(accessory_id, candidate_ids)
+        self.assertNotIn(console_id, candidate_ids)
 
     def test_invalid_admin_token_rejected(self):
         with self.assertRaises(HTTPException) as error:
