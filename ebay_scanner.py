@@ -3,6 +3,7 @@ import base64
 import json
 import logging
 import os
+import re
 import time
 from dotenv import load_dotenv
 from contextlib import closing
@@ -29,7 +30,7 @@ _TOKEN_EXPIRES_AT = 0
 # Broad starting coverage. Tune these through EBAY_SEARCH_TERMS in .env.
 DEFAULT_SEARCH_TERMS = [
     "cordless drill", "impact driver", "angle grinder", "power tool", "LEGO Technic",
-    "PlayStation 5", "Nintendo Switch", "mirrorless camera", "camera lens",
+    "PlayStation 5 console", "Nintendo Switch console", "mirrorless camera", "camera lens",
     "coffee machine", "Dyson vacuum", "pressure washer", "lawn mower",
     "mountain bike components", "guitar effects pedal", "graphics card",
     "NVMe SSD", "DDR4 RAM", "gaming mini PC", "iPhone",
@@ -113,14 +114,22 @@ def _get_or_create_product(connection, identity):
         return None
 
     if brand and model:
-        existing = connection.execute(
+        # Match formatting variants without merging distinct model families.
+        # E.g. legacy "PlayStation5" and current "PlayStation 5" represent
+        # the same model, but "iPhone 14 Pro" remains distinct from "iPhone 14".
+        normalise_model = lambda value: re.sub(r"[^a-z0-9]", "", str(value or "").casefold())
+        candidates = connection.execute(
             """
-            SELECT id FROM products
-            WHERE lower(brand)=lower(?) AND lower(model)=lower(?)
-            ORDER BY id LIMIT 1
+            SELECT id, model FROM products
+            WHERE lower(brand)=lower(?)
+            ORDER BY id
             """,
-            (brand, model)
-        ).fetchone()
+            (brand,)
+        ).fetchall()
+        existing = next(
+            (row for row in candidates if normalise_model(row["model"]) == normalise_model(model)),
+            None,
+        )
         if existing:
             if category and category != "Other / Unclassified":
                 connection.execute(

@@ -63,7 +63,17 @@ NON_STANDALONE_TERMS = (
 def is_standalone_resale_item(title):
     """Reject listings that are clearly parts, accessories or packaging."""
     normalized = (title or "").casefold()
-    return not any(term in normalized for term in NON_STANDALONE_TERMS)
+    if any(term in normalized for term in NON_STANDALONE_TERMS):
+        return False
+    # Listings often describe replacement screens with intervening words,
+    # e.g. "OLED display touch screen replacement". Catch these without
+    # rejecting complete phones that merely mention their display.
+    screen_replacement = re.search(
+        r"(?:replacement|replace|for parts|spares).*?(?:screen|display|digitizer|digitiser)"
+        r"|(?:screen|display|digitizer|digitiser).*?(?:replacement|replace|for parts|spares)",
+        normalized,
+    )
+    return screen_replacement is None
 
 
 RISK_TERMS = {
@@ -88,11 +98,14 @@ def identify_product(title, condition=""):
     confidence = 0.2 + (0.35 if category != "Other / Unclassified" else 0) + (0.2 if brand else 0) + (0.25 if model else 0)
     flags = [message for term, message in RISK_TERMS.items() if term in normalized]
     standalone = is_standalone_resale_item(title)
+    primary_product = standalone and is_primary_product_sale(title, category, brand, model)
     if not standalone:
         flags.append("Listing appears to be packaging, an accessory or a replacement part")
+    elif not primary_product:
+        flags.append("Listing is not the primary product; it appears to be a game, component or accessory")
     return {"brand": brand, "model": model, "category": category,
             "confidence": round(min(confidence, 1.0), 2), "risk_flags": flags,
-            "is_resale_item": standalone}
+            "is_resale_item": primary_product}
 
 
 def assess_condition(condition="", title=""):
@@ -119,14 +132,25 @@ def is_primary_product_sale(title, category, brand=None, model=None):
 
     if category_key == "games consoles":
         accessory_terms = (
-            "controller", "game only", "video game", "headset", "gaming headset",
-            "charging dock", "charging station", "console stand", "console skin",
-            "replacement shell", "faceplate", "remote control", "camera for",
-            "controller charger", "thumb grips",
+            "controller", "headset", "gaming headset", "charging dock",
+            "charging station", "console stand", "console skin", "replacement shell",
+            "faceplate", "remote control", "camera for", "controller charger",
+            "thumb grips", "ic chip", "chip", "motherboard", "ssd disk",
+            "hdmi port", "replacement part", "spares or repair", "for parts",
         )
         if any(term in text for term in accessory_terms):
             return False
-        return bool(re.search(r"\b(console|games console|gaming system|console bundle)\b", text))
+        # A game title mentioning PlayStation is not a console listing. A bundle
+        # remains eligible only when the console itself is explicitly included.
+        if re.search(r"\b(game|videogame)\b", text) and not re.search(r"\b(console bundle|bundle with console|console with)\b", text):
+            return False
+        explicit_console = bool(re.search(r"\b(console|games console|gaming system|console bundle)\b", text))
+        hardware_signals = (
+            "digital edition", "disc edition", "1tb", "825gb",
+            "cfi-", "playstation 5 slim", "playstation 5 pro",
+            "ps5 slim", "ps5 pro",
+        )
+        return explicit_console or any(signal in text for signal in hardware_signals)
 
     if category_key == "home appliances" and (brand or "").casefold() == "dyson":
         accessory_terms = (

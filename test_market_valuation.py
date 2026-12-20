@@ -196,6 +196,36 @@ class MarketValuationTests(unittest.TestCase):
         self.assertEqual(result["median_price"], 85)
         self.assertEqual(result["mismatched_sales_excluded"], 3)
 
+    def test_iphone_14_valuation_excludes_plus_and_pro_models(self):
+        self.connection.execute(
+            "UPDATE products SET brand='Apple', model='iPhone 14', category='Phones and Tablets' WHERE id=?",
+            (self.product_id,),
+        )
+        now = datetime.now(timezone.utc).isoformat()
+        valid = [
+            ("Apple iPhone 14 128GB White Smartphone Mobile Phone", 230),
+            ("Apple iPhone 14 128GB unlocked mint condition", 250),
+            ("Apple iPhone 14 128GB Black Unlocked", 270),
+        ]
+        invalid = [
+            ("Apple iPhone 14 Plus 128GB Unlocked", 350),
+            ("Apple iPhone 14 Pro 128GB Space Black", 400),
+            ("Apple iPhone 14 Pro Max 128GB", 450),
+        ]
+        for title, price in valid + invalid:
+            self.connection.execute(
+                """INSERT INTO completed_sales
+                (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+                VALUES (?,?,?,?,?,?,?,?)""",
+                (self.product_id, "eBay", title, price, "Used", now, "Synthetic", 1),
+            )
+        self.connection.commit()
+        result = get_market_valuation(self.product_id, "Used", 128)
+        self.assertTrue(result["valuation_available"])
+        self.assertEqual(result["sales_count"], 3)
+        self.assertEqual(result["median_price"], 250)
+        self.assertEqual(result["mismatched_sales_excluded"], 3)
+
     def test_different_model_variant_is_excluded(self):
         self.add_sales([60,70,80])
         self.connection.execute("""INSERT INTO completed_sales
