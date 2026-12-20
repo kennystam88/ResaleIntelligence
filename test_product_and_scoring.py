@@ -10,6 +10,21 @@ class ProductAndScoringTests(unittest.TestCase):
         self.assertEqual(result["brand"], "DeWalt")
         self.assertEqual(result["model"], "DCD796")
 
+    def test_identifies_samsung_galaxy_variant(self):
+        result = identify_product("Samsung Galaxy S23 Ultra 256GB Unlocked")
+        self.assertEqual(result["brand"], "Samsung")
+        self.assertEqual(result["model"], "Galaxy S23 Ultra")
+
+    def test_identifies_google_pixel_variant(self):
+        result = identify_product("Google Pixel 8 Pro 128GB")
+        self.assertEqual(result["brand"], "Google")
+        self.assertEqual(result["model"], "Pixel 8 Pro")
+
+    def test_identifies_makita_tool_model(self):
+        result = identify_product("Makita DHP486 18V Brushless Combi Drill")
+        self.assertEqual(result["brand"], "Makita")
+        self.assertEqual(result["model"], "DHP486")
+
     def test_flags_untested_listing(self):
         result = assess_condition("Untested - sold as seen")
         self.assertEqual(result["risk_level"], "High")
