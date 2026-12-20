@@ -9,9 +9,14 @@ class ProductMatchingTests(unittest.TestCase):
             "Sony PlayStation 5 Slim 1TB", "Sony", "PlayStation 5"
         ))
 
-    def test_playstation_digital_is_not_disc_model(self):
+    def test_playstation_digital_is_not_standard_model(self):
         self.assertFalse(title_matches_product(
-            "Sony PlayStation 5 Digital Edition", "Sony", "PlayStation 5 Disc Edition"
+            "Sony PlayStation 5 Digital Edition", "Sony", "PlayStation 5"
+        ))
+
+    def test_exact_playstation_digital_edition_matches(self):
+        self.assertTrue(title_matches_product(
+            "Sony PlayStation 5 Digital Edition 1TB", "Sony", "PlayStation 5 Digital Edition"
         ))
 
     def test_exact_iphone_14_matches(self):
