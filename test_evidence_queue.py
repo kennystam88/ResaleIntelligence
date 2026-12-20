@@ -30,3 +30,8 @@ class EvidenceQueueTests(unittest.TestCase):
         row["valuation"] = {"valuation_available": True, "sales_count": 4,
                             "recent_sales_count": 4, "confidence_score": 75}
         self.assertEqual(build_evidence_queue([row], lambda _: 128), [])
+
+    def test_removes_repeated_brand_from_search(self):
+        row = self.row()
+        row["identity"].update(brand="Dyson", model="Dyson V7")
+        self.assertEqual(build_evidence_queue([row], lambda _: None)[0]["query"], "Dyson V7")

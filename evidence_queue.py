@@ -20,8 +20,11 @@ def build_evidence_queue(rows, capacity_for_title):
             continue
         key = (item["product_id"], item["condition"], capacity)
         if key not in groups:
+            brand, model = identity["brand"], identity["model"]
+            if model.casefold().startswith(brand.casefold() + " "):
+                model = model[len(brand):].strip()
             query = " ".join(str(part) for part in (
-                identity["brand"], identity["model"], f"{capacity}GB" if capacity else None
+                brand, model, f"{capacity}GB" if capacity else None
             ) if part)
             groups[key] = {
                 "product_id": item["product_id"], "query": query,
