@@ -17,6 +17,7 @@ from ebay_notifications import router as ebay_notifications_router
 from sales_data import router as sales_data_router
 from sold_comps import router as sold_comps_router
 from market_valuation import get_market_valuations
+from product_matching import extract_storage_capacity
 from opportunity_scoring import score_opportunity
 from product_identifier import assess_condition, identify_product
 from profit_calculator import calculate_max_purchase_price, calculate_profit
@@ -293,7 +294,7 @@ def build_opportunities():
     listings = unique_listings
 
     valuation_requests = list(dict.fromkeys(
-        (item["product_id"], item["condition"])
+        (item["product_id"], item["condition"], extract_storage_capacity(item["title"]))
         for item in listings
         if item["product_id"]
     ))
@@ -306,7 +307,7 @@ def build_opportunities():
         condition = assess_condition(item["condition"], item["title"])
 
         valuation = (
-            valuations.get((item["product_id"], item["condition"]))
+            valuations.get((item["product_id"], item["condition"], extract_storage_capacity(item["title"])))
             if item["product_id"]
             else {
                 "valuation_available": False,
