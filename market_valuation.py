@@ -3,7 +3,7 @@ from contextlib import closing
 from statistics import median
 
 from database import get_connection
-from product_matching import title_matches_product
+from product_matching import title_matches_product, extract_storage_capacity
 
 MINIMUM_SALES = 3
 
@@ -51,7 +51,7 @@ def remove_outliers(records):
     return [record for record in records if abs(record["price"] - centre) / mad <= 3.5]
 
 
-def _calculate_valuation(product_id, product, sales, target_condition=None):
+def _calculate_valuation(product_id, product, sales, target_condition=None, target_capacity_gb=None):
     if not product:
         return {
             "product_id": product_id,
@@ -61,6 +61,7 @@ def _calculate_valuation(product_id, product, sales, target_condition=None):
 
     brand = product["brand"]
     model = product["model"]
+    category = (product["category"] or "").casefold()
     matched_sales = []
     mismatched_sales = 0
     for sale in sales:
@@ -69,6 +70,32 @@ def _calculate_valuation(product_id, product, sales, target_condition=None):
         else:
             mismatched_sales += 1
     sales = matched_sales
+
+    capacity_sensitive = category in {
+        "phones and tablets", "computers", "computer components"
+    }
+    if capacity_sensitive:
+        sale_capacities = [
+            extract_storage_capacity(sale["title"])
+            for sale in sales
+        ]
+        known_capacities = {value for value in sale_capacities if value is not None}
+        if target_capacity_gb is not None:
+            capacity_matched = []
+            for sale, capacity in zip(sales, sale_capacities):
+                if capacity == target_capacity_gb:
+                    capacity_matched.append(sale)
+                else:
+                    mismatched_sales += 1
+            sales = capacity_matched
+        elif known_capacities:
+            return {
+                "product_id": product_id,
+                "valuation_available": False,
+                "sales_count": 0,
+                "mismatched_sales_excluded": mismatched_sales,
+                "reason": "Storage capacity is not explicit on the target listing; capacity-specific sold prices cannot safely be compared."
+            }
 
     if not sales:
         return {
@@ -225,10 +252,11 @@ def _calculate_valuation(product_id, product, sales, target_condition=None):
     }
 
 
-def get_market_valuation(product_id, target_condition=None):
+def get_market_valuation(product_id, target_condition=None, target_capacity_gb=None):
     """Calculate a single product valuation."""
-    results = get_market_valuations([(product_id, target_condition)])
-    return results[(product_id, target_condition)]
+    key = (product_id, target_condition, target_capacity_gb)
+    results = get_market_valuations([key])
+    return results[key]
 
 
 def get_market_valuations(requests):
@@ -236,9 +264,12 @@ def get_market_valuations(requests):
 
     requests is an iterable of (product_id, target_condition) pairs.
     """
-    request_keys = list(dict.fromkeys(requests))
+    request_keys = list(dict.fromkeys(
+        tuple(request) if len(request) == 3 else (request[0], request[1], None)
+        for request in requests
+    ))
     product_ids = list(dict.fromkeys(
-        product_id for product_id, _ in request_keys if product_id is not None
+        product_id for product_id, _, _ in request_keys if product_id is not None
     ))
     if not product_ids:
         return {}
@@ -246,7 +277,7 @@ def get_market_valuations(requests):
     placeholders = ",".join("?" for _ in product_ids)
     with closing(get_connection()) as connection:
         products = connection.execute(
-            f"SELECT id, brand, model FROM products WHERE id IN ({placeholders})",
+            f"SELECT id, brand, model, category FROM products WHERE id IN ({placeholders})",
             tuple(product_ids),
         ).fetchall()
         sales = connection.execute(
@@ -267,11 +298,12 @@ def get_market_valuations(requests):
         sales_by_id.setdefault(sale["product_id"], []).append(sale)
 
     results = {}
-    for product_id, target_condition in request_keys:
-        results[(product_id, target_condition)] = _calculate_valuation(
+    for product_id, target_condition, target_capacity_gb in request_keys:
+        results[(product_id, target_condition, target_capacity_gb)] = _calculate_valuation(
             product_id,
             products_by_id.get(product_id),
             sales_by_id.get(product_id, []),
             target_condition,
+            target_capacity_gb,
         )
     return results
