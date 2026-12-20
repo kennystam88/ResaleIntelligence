@@ -104,6 +104,10 @@ def _ensure_sqlite_column(cursor, table_name, column_name, definition):
 
 def _initialise_sqlite(connection):
     cursor = connection.cursor()
+    cursor.execute("""CREATE TABLE IF NOT EXISTS sold_collection_runs (
+        id TEXT PRIMARY KEY, product_id BIGINT NOT NULL, status TEXT NOT NULL,
+        imported INTEGER DEFAULT 0, started_at TEXT NOT NULL
+    )""")
     cursor.execute("""CREATE TABLE IF NOT EXISTS products (
         id INTEGER PRIMARY KEY AUTOINCREMENT, brand TEXT, model TEXT,
         category TEXT, description TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -165,6 +169,10 @@ def _initialise_sqlite(connection):
 
 def _initialise_postgres(connection):
     statements = [
+        """CREATE TABLE IF NOT EXISTS sold_collection_runs (
+            id TEXT PRIMARY KEY, product_id BIGINT NOT NULL, status TEXT NOT NULL,
+            imported INTEGER DEFAULT 0, started_at TEXT NOT NULL
+        )""",
         """CREATE TABLE IF NOT EXISTS products (
             id BIGSERIAL PRIMARY KEY, brand TEXT, model TEXT, category TEXT,
             description TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP

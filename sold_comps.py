@@ -17,7 +17,7 @@ from urllib.request import Request, urlopen
 from fastapi import APIRouter, Header, HTTPException, Query
 
 from database import get_connection
-from product_matching import title_matches_product
+from product_matching import title_matches_product, extract_storage_capacity
 from product_identifier import is_standalone_resale_item, is_primary_product_sale
 
 router = APIRouter(prefix="/api/admin/sold-comps", tags=["Sold-comparable data"])
@@ -74,6 +74,11 @@ def sync_product_sales(
             detail="Configure SOLDCOMPS_API_KEY in the staging environment first.",
         )
 
+    return _sync_product_sales(product_id, limit, api_key)
+
+
+def _sync_product_sales(product_id, limit, api_key, search_query=None, target_capacity=None):
+
     with closing(get_connection()) as connection:
         product = connection.execute(
             "SELECT id, brand, model, category FROM products WHERE id=?",
@@ -89,7 +94,7 @@ def sync_product_sales(
             detail="This product lacks a sufficiently specific brand and model for safe sold-comparable matching.",
         )
 
-    query = f'"{brand}" "{model}"'
+    query = search_query or f'"{brand}" "{model}"'
     payload = _request_sales(query, api_key, limit)
     if payload.get("site") != "EBAY_GB":
         raise HTTPException(status_code=502, detail="Provider returned an unexpected marketplace.")
@@ -142,6 +147,8 @@ def sync_product_sales(
                 reason = "not_primary_product"
             elif not title_matches_product(title, brand, model):
                 reason = "product_model_mismatch"
+            elif target_capacity is not None and extract_storage_capacity(title) != target_capacity:
+                reason = "storage_capacity_mismatch"
             elif not title or not sale_id or not condition:
                 reason = "missing_title_item_id_or_condition"
             elif not url.startswith("https://www.ebay."):

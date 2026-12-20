@@ -113,7 +113,7 @@ class ScanFlowTests(unittest.TestCase):
         alerts = main.alerts_api()
         self.assertEqual(alerts["total"], 1)
         self.assertEqual(alerts["alerts"][0]["listing_id"], opportunity["listing_id"])
-        self.assertIn("1 strong, eligible live listings", main.dashboard().body.decode())
+        self.assertIn("Top 10 bargains", main.dashboard().body.decode())
 
 
 if __name__ == "__main__":

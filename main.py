@@ -17,11 +17,12 @@ from ebay_notifications import router as ebay_notifications_router
 from sales_data import router as sales_data_router
 from sold_comps import router as sold_comps_router
 from market_valuation import get_market_valuations
-from product_matching import extract_storage_capacity, has_storage_capacity
+from product_matching import extract_storage_capacity, has_storage_capacity, title_matches_product
 from opportunity_scoring import score_opportunity
 from product_identifier import assess_condition, identify_product, is_primary_product_sale
 from profit_calculator import calculate_max_purchase_price, calculate_profit
 from evidence_queue import build_evidence_queue
+from sold_collection import run_collection_forever, collection_status
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("resale_intelligence")
@@ -212,14 +213,16 @@ async def startup():
         logger.info("DATABASE_DIAGNOSTIC startup_seed_complete row_counts=%s", counts)
 
     app.state.scanner_task = asyncio.create_task(run_scanner_forever())
+    app.state.collection_task = asyncio.create_task(run_collection_forever(
+        lambda: build_evidence_queue(build_opportunities(), _listing_storage_capacity)))
 
 
 @app.on_event("shutdown")
 async def shutdown():
-    task = getattr(app.state, "scanner_task", None)
-
-    if task:
-        task.cancel()
+    for name in ("scanner_task", "collection_task"):
+        task = getattr(app.state, name, None)
+        if task:
+            task.cancel()
 
 
 @app.get("/health")
@@ -415,6 +418,11 @@ def build_opportunities(screening=None):
             buy_max=80
         )
 
+        if score["eligible"] and not (identity.get("brand") and identity.get("model")
+                and title_matches_product(item["title"], item["brand"], item["model"])):
+            score.update(eligible=False, rating="REVIEW")
+            score["reasons"].append("Exact product model needs confirmation")
+
         if item["is_demo"]:
             score.update(
                 rating="DEMO",
@@ -447,11 +455,26 @@ def build_opportunities(screening=None):
     return result_rows
 
 
+def opportunity_rank(row):
+    """Rank actionable, evidenced opportunities by estimated net return."""
+    score, valuation, profit = row["score"], row["valuation"], row["profit"] or {}
+    return (not bool(row["item"]["is_demo"]), bool(score["eligible"]),
+            bool(valuation.get("valuation_available")),
+            float(profit.get("net_profit", float("-inf"))),
+            float(profit.get("roi", 0)), float(valuation.get("confidence_score", 0)),
+            score["score"])
+
+
+@app.get("/api/sold-collection/status")
+def sold_collection_status():
+    return collection_status()
+
+
 def opportunity_alerts(rows):
     return sorted(
         (row for row in rows if not row["item"]["is_demo"]
          and row["score"]["eligible"] and row["score"]["rating"] == "STRONG"),
-        key=lambda row: row["score"]["score"], reverse=True,
+        key=opportunity_rank, reverse=True,
     )
 
 
@@ -504,7 +527,7 @@ def opportunities_api(
     offset: int = Query(default=0, ge=0, description="Number of ranked records to skip")
 ):
     rows = build_opportunities()
-    rows.sort(key=lambda row: row["score"]["score"], reverse=True)
+    rows.sort(key=opportunity_rank, reverse=True)
     total = len(rows)
     page = rows[offset:offset + limit]
 
@@ -551,6 +574,7 @@ def dashboard(view: str = "all"):
     screening = {}
     opportunities = build_opportunities(screening)
     status = get_scanner_status()
+    sold_status = collection_status()
 
     real_count = sum(
         1 for r in opportunities if not r["item"]["is_demo"]
@@ -558,14 +582,17 @@ def dashboard(view: str = "all"):
 
     demo_count = len(opportunities) - real_count
     alerts = opportunity_alerts(opportunities)
+    top_bargains = sorted((row for row in opportunities if not row["item"]["is_demo"]
+                           and row["score"]["eligible"]), key=opportunity_rank, reverse=True)[:10]
     alert_items = []
-    for row in alerts[:5]:
+    for row in top_bargains:
         item = row["item"]
         title = escape(item["title"] or "")
         link = item["listing_url"] or ""
         if link.startswith(("https://www.ebay.", "https://ebay.")):
             title = f'<a href="{escape(link, quote=True)}">{title}</a>'
-        alert_items.append(f'<li>{title} · estimated profit £{row["profit"]["net_profit"]:.2f}</li>')
+        alert_items.append(f'<li>{title} · estimated profit £{row["profit"]["net_profit"]:.2f}'
+                           f' · ROI {row["profit"]["roi"]:.1f}%</li>')
     alert_list = "<ul>" + "".join(alert_items) + "</ul>" if alert_items else ""
 
     scored = [r for r in opportunities if r["profit"]]
@@ -602,13 +629,7 @@ def dashboard(view: str = "all"):
     visible = [row for row in opportunities if views[view](row)]
     display_opportunities = sorted(
         visible,
-        key=lambda row: (
-            bool(row["score"]["eligible"]),
-            bool(row["valuation"].get("valuation_available")),
-            bool(row["profit"] and row["profit"]["net_profit"] > 0),
-            row["score"]["score"],
-            bool(row["identity"]["brand"] and row["identity"]["model"]),
-        ),
+        key=opportunity_rank,
         reverse=True
     )[:50]
 
@@ -749,11 +770,14 @@ Sold-price evidence is separate from active asking prices; do not treat an askin
 <div class="card"><h3>Awaiting sold evidence</h3><div class="value">{awaiting}</div></div>
 <div class="card"><h3>Verified candidate profit</h3><div class="value">£{estimated_profit:.2f}</div></div>
 </div>
-<h2>Opportunity alerts</h2>
-<p class="sub">{len(alerts)} strong, eligible live listings. Showing up to 5.</p>
+<h2>Top 10 bargains</h2>
+<p class="sub">{len(alerts)} strong alerts. Eligible listings are ranked by estimated net profit, then ROI.</p>
 {alert_list}
+{('<p>No listings currently pass the BUY checks.</p>' if not top_bargains else '')}
 <h2>Opportunity assessment</h2>
 <p><a href="/evidence">Research sold-price evidence</a></p>
+<p class="sub">Automatic sold collection · {"Enabled" if sold_status["enabled"] and sold_status["provider_configured"] else "Not active"}
+· <a href="/api/sold-collection/status">Collection status</a></p>
 <p class="sub">{screening.get('excluded', 0)} accessory or component listings excluded from the shortlist.</p>
 <nav aria-label="Opportunity filters">
 <a href="/?view=all">All</a> · <a href="/?view=buy">BUY</a> ·

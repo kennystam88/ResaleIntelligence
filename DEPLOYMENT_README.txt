@@ -154,3 +154,17 @@ POST /api/admin/sold-comps/batch/sync-candidates?product_limit=3&sales_limit=5
 Send the staging RESALE_ADMIN_TOKEN in the X-Admin-Token header. The endpoint selects up to three products with active listings and no verified completed-sale records, prioritising products with the most active listings. It uses the existing strict model/title checks and duplicate protections.
 
 The hard maximum is 3 searches x (20 search credits + 5 returned-sale credits) = 75 SoldComps credits per request. No batch calls run automatically; the endpoint only consumes credits when an administrator explicitly invokes it. Review imported model variants and storage capacity before relying on any resulting valuation.
+
+Automatic sold collection
+-------------------------
+Set SOLD_COLLECTION_ENABLED=true to opt in once the SoldComps provider is configured.
+The worker makes at most one search per UTC day, requesting at most five sales.
+At the provider's documented rate this is at most 25 credits per day. It does not
+purchase credits or change the provider plan. A product is not retried for seven days.
+The daily attempt is recorded in the database, including failures, so restarts do not
+repeat a charged search. Check /api/sold-collection/status for the latest result.
+The default is disabled until explicitly enabled. Matching and valuation checks still
+apply to imported sales. The provider is independent of eBay.
+
+The dashboard's Top 10 bargains and opportunity API rank eligible listings by estimated
+net profit, then ROI. Listings without sufficient evidence remain in review or unrated.
