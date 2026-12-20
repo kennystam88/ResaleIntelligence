@@ -16,6 +16,7 @@ class DiscoveryFeatureTests(unittest.TestCase):
             "Makita DHP486 Plastic Housing Set",
             "For Makita DHP486 replacement motor",
             "Canon EOS R5 Instruction Manual",
+            "Service. New Nintendo 3DS XL USB-C charge socket installation",
         ):
             with self.subTest(title=title):
                 self.assertFalse(identify_product(title)["is_resale_item"])
@@ -24,6 +25,14 @@ class DiscoveryFeatureTests(unittest.TestCase):
         for title in ("Makita DHP486 cordless combi drill", "Canon EOS R5 mirrorless camera"):
             with self.subTest(title=title):
                 self.assertTrue(identify_product(title)["is_resale_item"])
+
+    def test_console_accessories_are_not_consoles(self):
+        for title in (
+            "Nintendo 3DS Official Genuine Stereo Headphones Earbuds",
+            "Multi Pouch Pocket Monster for New Nintendo 2DS XL",
+        ):
+            with self.subTest(title=title):
+                self.assertFalse(identify_product(title)["is_resale_item"])
 
     def test_two_sales_show_indication_without_verified_valuation(self):
         product = {"brand": "Makita", "model": "DHP486", "category": "Power Tools"}

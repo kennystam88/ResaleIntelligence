@@ -69,6 +69,9 @@ def is_standalone_resale_item(title):
     # Compatibility titles often name the complete product after the part.
     if re.search(r"^\s*(?:replacement\s+)?(?:for|fits|compatible with)\s+", normalized):
         return False
+    if re.search(r"\b(?:installation|repair service|service only)\b|"
+                 r"\bservice\s*[.:-]", normalized):
+        return False
     if re.search(
         r"\b(?:stator|armature|rotor|gearbox|carbon brushes|side grip|"
         r"side handle|angle grinder guard|grinding guard|plastic housing|"
@@ -156,6 +159,8 @@ def is_primary_product_sale(title, category, brand=None, model=None):
     if category_key == "games consoles":
         accessory_terms = (
             "controller", "headset", "gaming headset", "charging dock",
+            "headphones", "earbuds", "earphones", "pouch", "carry bag",
+            "carrying bag", "protective shell", "stylus", "screen protector",
             "charging station", "console stand", "console skin", "replacement shell",
             "faceplate", "remote control", "camera for", "controller charger",
             "thumb grips", "ic chip", "chip", "motherboard", "ssd disk",
