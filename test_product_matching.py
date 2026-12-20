@@ -44,7 +44,8 @@ class ProductMatchingTests(unittest.TestCase):
         self.assertEqual(extract_storage_capacity("Apple iPhone 14 128GB"), 128)
         self.assertEqual(extract_storage_capacity("Samsung Galaxy 1TB"), 1024)
         self.assertIsNone(extract_storage_capacity("Apple iPhone 14"))
-        self.assertIsNone(extract_storage_capacity("Laptop 16GB RAM 512GB SSD"))
+        self.assertEqual(extract_storage_capacity("Laptop 16GB RAM 512GB SSD"), 512)
+        self.assertIsNone(extract_storage_capacity("Laptop 16GB RAM"))
 
     def test_wrong_brand_is_rejected(self):
         self.assertFalse(title_matches_product(
