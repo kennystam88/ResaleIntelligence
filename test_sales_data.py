@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 import database
@@ -46,7 +47,7 @@ class CompletedSaleImportTests(unittest.TestCase):
     def test_import_records_verified_sale_and_creates_product(self):
         result = add_completed_sale(self.valid_sale(), "test-only-token-123456789")
         self.assertTrue(result["verified"])
-        with get_connection() as connection:
+        with closing(get_connection()) as connection:
             row = connection.execute(
                 "SELECT verified, sale_price, data_source FROM completed_sales"
             ).fetchone()

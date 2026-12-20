@@ -293,6 +293,7 @@ def build_opportunities():
     unique_listings = []
     seen_listing_keys = set()
     for listing in listings:
+        listing = dict(listing)
         key = _listing_dedupe_key(listing)
         if key in seen_listing_keys:
             continue
@@ -429,6 +430,24 @@ def build_opportunities():
     return result_rows
 
 
+def opportunity_alerts(rows):
+    return sorted(
+        (row for row in rows if not row["item"]["is_demo"]
+         and row["score"]["eligible"] and row["score"]["rating"] == "STRONG"),
+        key=lambda row: row["score"]["score"], reverse=True,
+    )
+
+
+@app.get("/api/alerts")
+def alerts_api():
+    alerts = opportunity_alerts(build_opportunities())
+    return {"total": len(alerts), "alerts": [
+        {"listing_id": row["item"]["id"], "title": row["item"]["title"],
+         "listing_url": row["item"]["listing_url"], "net_profit": row["profit"]["net_profit"],
+         "score": row["score"]["score"]} for row in alerts
+    ]}
+
+
 @app.get("/api/opportunities")
 def opportunities_api(
     limit: int = Query(default=10, ge=1, le=100, description="Maximum records to return (1–100)"),
@@ -487,6 +506,16 @@ def dashboard():
     )
 
     demo_count = len(opportunities) - real_count
+    alerts = opportunity_alerts(opportunities)
+    alert_items = []
+    for row in alerts[:5]:
+        item = row["item"]
+        title = escape(item["title"] or "")
+        link = item["listing_url"] or ""
+        if link.startswith(("https://www.ebay.", "https://ebay.")):
+            title = f'<a href="{escape(link, quote=True)}">{title}</a>'
+        alert_items.append(f'<li>{title} · estimated profit £{row["profit"]["net_profit"]:.2f}</li>')
+    alert_list = "<ul>" + "".join(alert_items) + "</ul>" if alert_items else ""
 
     scored = [r for r in opportunities if r["profit"]]
 
@@ -660,6 +689,9 @@ Sold-price evidence is separate from active asking prices; do not treat an askin
 <div class="card"><h3>Awaiting sold evidence</h3><div class="value">{awaiting}</div></div>
 <div class="card"><h3>Verified candidate profit</h3><div class="value">£{estimated_profit:.2f}</div></div>
 </div>
+<h2>Opportunity alerts</h2>
+<p class="sub">{len(alerts)} strong, eligible live listings. Showing up to 5.</p>
+{alert_list}
 <h2>Opportunity assessment</h2>
 <p class="sub">
 BUY means the listing passes the app's current profit, ROI, comparable-sales,

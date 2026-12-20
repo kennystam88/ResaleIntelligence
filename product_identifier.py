@@ -52,6 +52,7 @@ NON_STANDALONE_TERMS = (
     "touch display", "replacement display", "charging cable", "sim pin",
     "phone case", "protective case", "screen protector", "spare part",
     "replacement part", "accessory only", "manual only",
+    "screen replacement", "display replacement", "touch screen replacement",
     "magsafe case", "silicone case", "leather case", "case only",
     "phone cover", "wallet case", "replacement battery", "battery only",
     "charging adapter", "wall charger", "power adapter",

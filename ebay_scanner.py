@@ -147,7 +147,7 @@ def scan_once():
     added = 0
     with closing(get_connection()) as connection:
         for term in settings["search_terms"]:
-            for item in _search_items(token, term, settings["min_price"], settings["max_price"]):
+            for item in _search_items(token, term, 0, settings["max_price"]):
                 url, title = item.get("itemWebUrl"), item.get("title")
                 price_value = (item.get("price") or {}).get("value")
                 if not url or not title or price_value is None:
@@ -165,9 +165,6 @@ def scan_once():
                     except (TypeError, ValueError):
                         continue
                 acquisition = item_price + (min(shipping_values) if shipping_values else 0.0)
-                # Apply the target budget to the total acquisition cost, not just item price.
-                if not settings["min_price"] <= acquisition <= settings["max_price"]:
-                    continue
                 canonical_url = _canonical_ebay_url(url)
                 item_match = __import__("re").search(r"/itm/(\d+)", canonical_url)
                 if item_match:
@@ -184,6 +181,13 @@ def scan_once():
                         (canonical_url,)
                     ).fetchone()
                 condition = item.get("condition") or "Unknown"
+                in_budget = settings["min_price"] <= acquisition <= settings["max_price"]
+                if not in_budget:
+                    if existing:
+                        connection.execute("""UPDATE listings SET title=?, purchase_price=?,
+                            condition=?, listing_status='outside_budget' WHERE id=?""",
+                            (title, acquisition, condition, existing["id"]))
+                    continue
                 identity = identify_product(title, condition)
                 product_id = _get_or_create_product(connection, identity)
                 if existing:
