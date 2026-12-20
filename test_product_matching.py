@@ -62,6 +62,16 @@ class ProductMatchingTests(unittest.TestCase):
         self.assertEqual(extract_storage_capacity("Laptop 16GB RAM 512GB SSD"), 512)
         self.assertIsNone(extract_storage_capacity("Laptop 16GB RAM"))
 
+    def test_legacy_dyson_model_with_brand_prefix_matches(self):
+        self.assertTrue(title_matches_product(
+            "Dyson V7 Animal Cordless Vacuum Cleaner", "Dyson", "Dyson V7"
+        ))
+
+    def test_legacy_playstation5_model_without_space_matches(self):
+        self.assertTrue(title_matches_product(
+            "Sony PlayStation 5 PS5 Console 1TB", "Sony", "PlayStation5"
+        ))
+
     def test_wrong_brand_is_rejected(self):
         self.assertFalse(title_matches_product(
             "Samsung iPhone 14 128GB", "Apple", "iPhone 14"
