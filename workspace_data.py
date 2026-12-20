@@ -129,6 +129,9 @@ class LabSettings(WorkspaceModel):
     dashboard_sections: list[str] = Field(default_factory=lambda: ["inbox", "analysis", "evidence", "money", "stock", "review"], max_length=6)
     weekly_reinvestment: float = Field(default=50, ge=0, le=100)
     weekly_notes: str = Field(default="", max_length=4000)
+    marketplace_fee_rates: dict[str, float] = Field(default_factory=dict)
+    selling_channel: str = "eBay UK"
+    review_checks: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class Workspace(WorkspaceModel):

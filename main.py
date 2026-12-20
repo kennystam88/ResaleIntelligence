@@ -63,6 +63,10 @@ def workspace_lab_script():
 def workspace_marketplaces_script():
     return FileResponse(Path(__file__).with_name("workspace-marketplaces.js"), media_type="text/javascript")
 
+@app.get("/workspace-daily.js")
+def workspace_daily_script():
+    return FileResponse(Path(__file__).with_name("workspace-daily.js"), media_type="text/javascript")
+
 @app.get("/api/workspace/evidence/{product_id}")
 def workspace_evidence(product_id: int, x_admin_token: str | None = Header(default=None)):
     _authorise(x_admin_token)
@@ -314,6 +318,9 @@ def _listing_dedupe_key(item):
 def build_opportunities(screening=None):
     configured_rules = saved_rules()
     rules = configured_rules or BuyingRules()
+    from workspace_data import load_workspace
+    lab_settings = load_workspace()["workspace"].get("lab_settings", {})
+    fee_percent = lab_settings.get("marketplace_fee_rates", {}).get(lab_settings.get("selling_channel", "eBay UK"))
 
     # Fetch and release the listing-query transaction before performing the
     # per-product valuation work. Holding this connection open for the whole
@@ -404,7 +411,6 @@ def build_opportunities(screening=None):
         for item in listings
         if item["product_id"]
     ))
-    from workspace_data import load_workspace
     evidence_workspace = load_workspace()["workspace"]
     valuations = get_market_valuations(valuation_requests,
         excluded_sale_ids=set(evidence_workspace.get("excluded_evidence", [])),
@@ -459,6 +465,8 @@ def build_opportunities(screening=None):
                                       ("return_allowance", "return_allowance")):
                     if item[column] is not None:
                         costs[field] = float(item[column])
+            if fee_percent is not None and 0 <= fee_percent <= 100:
+                costs["selling_fee_rate"] = fee_percent / 100
             profit = calculate_profit(float(item["purchase_price"] or 0), float(resale),
                                       minimum_profit=rules.min_profit, minimum_roi=rules.min_roi, **costs)
             maximum_buy = calculate_max_purchase_price(float(resale), target_profit=rules.min_profit,
