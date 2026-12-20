@@ -122,6 +122,11 @@ def _get_or_create_product(connection, identity):
             (brand, model)
         ).fetchone()
         if existing:
+            if category and category != "Other / Unclassified":
+                connection.execute(
+                    "UPDATE products SET category=? WHERE id=?",
+                    (category, existing["id"]),
+                )
             return existing["id"]
 
     cursor = connection.execute(
