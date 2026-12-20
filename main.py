@@ -572,7 +572,7 @@ def bargains_page():
                      f'<p>Last seen {escape(str(item["last_seen_at"] or "Unknown"))}</p></article>')
     return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Top bargains</title>
-<style>body{font:16px system-ui;background:#101827;color:#f8fafc;padding:24px}a{color:#93c5fd}
+<style>body{font:16px system-ui;background:#101827;color:#f8fafc;padding:24px}a{color:#fde68a}a:visited{color:#fcd34d}
 article{background:#1e293b;padding:16px;margin:16px 0;border-radius:8px}h2{font-size:20px}</style>
 <a href="/">Back to dashboard</a><h1>Top 10 bargains</h1>
 <p>Eligible listings ranked by estimated net profit, then ROI. Verify condition and costs before buying.</p>"""
@@ -606,7 +606,7 @@ def evidence_page():
         )
     return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Sold evidence research</title>
-<style>body{font:16px system-ui;background:#101827;color:#f8fafc;padding:24px}a{color:#93c5fd}
+<style>body{font:16px system-ui;background:#101827;color:#f8fafc;padding:24px}a{color:#fde68a}a:visited{color:#fcd34d}
 table{border-collapse:collapse;width:100%}td,th{padding:10px;text-align:left;border-bottom:1px solid #475569}
 .scroll{overflow:auto}p{max-width:850px;line-height:1.5}</style>
 <a href="/">Back to dashboard</a><h1>Sold evidence research</h1>
@@ -865,6 +865,7 @@ def dashboard(view: str = "all"):
 <style>
 *{{box-sizing:border-box}}
 body{{margin:0;background:#101827;color:#f8fafc;font:14px Arial,sans-serif}}
+a{{color:#fde68a}}a:visited{{color:#fcd34d}}a:hover{{color:#ffffff}}
 header{{background:#172338;padding:24px 32px;font-size:24px;font-weight:bold}}
 main{{padding:28px 32px}}
 .notice{{background:#493b19;color:#ffe39a;padding:14px 16px;border-radius:8px;margin-bottom:16px}}
