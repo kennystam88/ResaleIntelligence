@@ -55,6 +55,38 @@ class MarketValuationTests(unittest.TestCase):
     def test_unverified_sales_ignored(self):
         self.add_sales([60,70,80],verified=0); self.assertFalse(get_market_valuation(self.product_id,"Used")["valuation_available"])
 
+    def test_storage_capacity_must_match_target_listing(self):
+        self.connection.execute("UPDATE products SET category='Phones and Tablets' WHERE id=?", (self.product_id,))
+        now = datetime.now(timezone.utc).isoformat()
+        for i, price in enumerate([100, 110, 120]):
+            self.connection.execute("""INSERT INTO completed_sales
+                (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+                VALUES (?,?,?,?,?,?,?,?)""",
+                (self.product_id,"eBay",f"TEST Temporary 128GB sale {i}",price,"Used",now,"Synthetic",1))
+        self.connection.execute("""INSERT INTO completed_sales
+            (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+            VALUES (?,?,?,?,?,?,?,?)""",
+            (self.product_id,"eBay","TEST Temporary 256GB sale",250,"Used",now,"Synthetic",1))
+        self.connection.commit()
+        result = get_market_valuation(self.product_id, "Used", 128)
+        self.assertTrue(result["valuation_available"])
+        self.assertEqual(result["sales_count"], 3)
+        self.assertEqual(result["median_price"], 110)
+        self.assertEqual(result["mismatched_sales_excluded"], 1)
+
+    def test_missing_target_storage_capacity_blocks_mixed_capacity_valuation(self):
+        self.connection.execute("UPDATE products SET category='Phones and Tablets' WHERE id=?", (self.product_id,))
+        self.add_sales([100,110,120])
+        self.connection.execute("""INSERT INTO completed_sales
+            (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+            VALUES (?,?,?,?,?,?,?,?)""",
+            (self.product_id,"eBay","TEST Temporary 256GB",250,"Used",
+             datetime.now(timezone.utc).isoformat(),"Synthetic",1))
+        self.connection.commit()
+        result = get_market_valuation(self.product_id, "Used")
+        self.assertFalse(result["valuation_available"])
+        self.assertIn("Storage capacity is not explicit", result["reason"])
+
     def test_different_model_variant_is_excluded(self):
         self.add_sales([60,70,80])
         self.connection.execute("""INSERT INTO completed_sales
