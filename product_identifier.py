@@ -55,6 +55,7 @@ NON_STANDALONE_TERMS = (
     "magsafe case", "silicone case", "leather case", "case only",
     "phone cover", "wallet case", "replacement battery", "battery only",
     "charging adapter", "wall charger", "power adapter",
+    "case for", "carry case", "tool case", "battery charger", "charger only",
 )
 
 
