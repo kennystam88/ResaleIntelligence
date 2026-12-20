@@ -29,6 +29,11 @@ class ProductMatchingTests(unittest.TestCase):
             "Apple iPhone 14 Pro Max 256GB", "Apple", "iPhone 14 Pro"
         ))
 
+    def test_iphone_14_pro_max_after_capacity_is_rejected(self):
+        self.assertFalse(title_matches_product(
+            "Apple iPhone 14 Pro 256GB Max Deep Purple", "Apple", "iPhone 14 Pro"
+        ))
+
     def test_exact_iphone_14_pro_matches(self):
         self.assertTrue(title_matches_product(
             "Apple iPhone 14 Pro 256GB", "Apple", "iPhone 14 Pro"
