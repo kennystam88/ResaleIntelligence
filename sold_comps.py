@@ -187,3 +187,68 @@ def sync_product_sales(
         "message": "Imported provider-sourced completed sales. Check product/model match before relying on the valuation; provider results are not an appraisal or guarantee.",
         "attribution": {"text": "Sold data by SoldComps.io", "url": "https://www.soldcomps.io"},
     }
+
+
+
+def _select_candidate_products(connection, limit):
+    """Choose popular active products that do not yet have verified sold data."""
+    return connection.execute(
+        """
+        SELECT p.id, p.brand, p.model, p.category, COUNT(DISTINCT l.id) AS active_listings
+        FROM products p
+        JOIN listings l ON l.product_id=p.id
+        WHERE p.brand IS NOT NULL
+          AND p.model IS NOT NULL
+          AND length(trim(p.model)) >= 2
+          AND l.listing_status='active'
+          AND NOT EXISTS (
+              SELECT 1 FROM completed_sales cs
+              WHERE cs.product_id=p.id AND cs.verified=1
+          )
+        GROUP BY p.id, p.brand, p.model, p.category
+        ORDER BY active_listings DESC, p.id
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+
+
+@router.post("/batch/sync-candidates")
+def sync_candidate_products(
+    product_limit: int = Query(default=3, ge=1, le=3),
+    sales_limit: int = Query(default=5, ge=3, le=5),
+    x_admin_token: str | None = Header(default=None),
+):
+    """Sync a small capped batch of products with no verified completed sales.
+
+    Maximum provider-credit exposure per request is 3 searches x (20 search
+    credits + 5 returned-sale credits) = 75 credits. Calls remain explicit and
+    require the staging admin token.
+    """
+    _authorise(x_admin_token)
+    with closing(get_connection()) as connection:
+        candidates = _select_candidate_products(connection, product_limit)
+
+    results = []
+    for product in candidates:
+        try:
+            results.append(sync_product_sales(
+                int(product["id"]), sales_limit, x_admin_token
+            ))
+        except HTTPException as error:
+            results.append({
+                "product_id": int(product["id"]),
+                "brand": product["brand"],
+                "model": product["model"],
+                "error": error.detail,
+                "status_code": error.status_code,
+            })
+
+    return {
+        "provider": "SoldComps.io",
+        "products_considered": len(candidates),
+        "products_synced": sum(1 for result in results if "error" not in result),
+        "maximum_credit_exposure": product_limit * (20 + sales_limit),
+        "results": results,
+        "message": "Review model and capacity matching before relying on any valuation. Provider data is not an appraisal or guarantee.",
+    }
