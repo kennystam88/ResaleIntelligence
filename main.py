@@ -17,7 +17,7 @@ from ebay_notifications import router as ebay_notifications_router
 from sales_data import router as sales_data_router
 from sold_comps import router as sold_comps_router
 from market_valuation import get_market_valuations
-from product_matching import extract_storage_capacity
+from product_matching import extract_storage_capacity, has_storage_capacity
 from opportunity_scoring import score_opportunity
 from product_identifier import assess_condition, identify_product
 from profit_calculator import calculate_max_purchase_price, calculate_profit
@@ -231,6 +231,13 @@ def scanner_status():
     return get_scanner_status()
 
 
+def _listing_storage_capacity(title):
+    capacity = extract_storage_capacity(title)
+    if capacity is not None:
+        return capacity
+    return -1 if has_storage_capacity(title) else None
+
+
 def _listing_dedupe_key(item):
     """Collapse repeated eBay item IDs despite changing tracking parameters."""
     url = item.get("listing_url") or ""
@@ -294,7 +301,7 @@ def build_opportunities():
     listings = unique_listings
 
     valuation_requests = list(dict.fromkeys(
-        (item["product_id"], item["condition"], extract_storage_capacity(item["title"]))
+        (item["product_id"], item["condition"], _listing_storage_capacity(item["title"]))
         for item in listings
         if item["product_id"]
     ))
