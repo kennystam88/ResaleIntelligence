@@ -6,7 +6,7 @@ import re
 # they immediately follow the requested model (e.g. iPhone 14 vs 14 Pro).
 _VARIANT_SUFFIXES = {
     "pro", "plus", "max", "ultra", "mini", "fe", "lite",
-    "se", "promax", "fold", "flip", "air",
+    "se", "promax", "fold", "flip", "air", "ti", "super",
 }
 
 
@@ -53,8 +53,20 @@ def title_matches_product(title, brand, model):
         return False
 
     suffix_index = model_start + len(model_tokens)
-    if suffix_index < len(title_tokens):
-        if title_tokens[suffix_index] in _VARIANT_SUFFIXES:
+    # Storage values and colour names may appear between the base model
+    # and a variant suffix (e.g. "iPhone 14 128GB Pro").
+    ignored_intervening = {
+        "gb", "tb", "black", "white", "blue", "red", "green",
+        "purple", "gold", "silver", "midnight", "starlight",
+        "space", "deep", "pink", "yellow",
+    }
+    for token in title_tokens[suffix_index:suffix_index + 4]:
+        if token in _VARIANT_SUFFIXES:
             return False
+        if token in ignored_intervening or token.isdigit():
+            continue
+        # Stop at the first unrelated descriptor to avoid treating
+        # unrelated later words as a model suffix.
+        break
 
     return True
