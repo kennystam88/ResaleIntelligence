@@ -135,7 +135,7 @@ class MarketValuationTests(unittest.TestCase):
         for i, title in enumerate([
             "Sony PlayStation 5 PS5 Console 1TB",
             "Sony PlayStation 5 PS5 Console Disc Edition",
-            "Sony PlayStation 5 PS5 Console Bundle",
+            "Sony PlayStation 5 PS5 Console 1TB Bundle",
             "Sony PlayStation 5 PS5 Console 1TB Standard Edition",
         ]):
             self.connection.execute(
@@ -155,10 +155,10 @@ class MarketValuationTests(unittest.TestCase):
                 (self.product_id, "eBay", title, price, "Used", now, "Synthetic", 1),
             )
         self.connection.commit()
-        result = get_market_valuation(self.product_id, "Used")
+        result = get_market_valuation(self.product_id, "Used", 1024)
         self.assertTrue(result["valuation_available"])
         self.assertEqual(result["sales_count"], 3)
-        self.assertEqual(result["median_price"], 310)
+        self.assertEqual(result["median_price"], 330)
         self.assertEqual(result["mismatched_sales_excluded"], 3)
 
     def test_dyson_brush_head_and_filter_are_excluded_from_vacuum_valuation(self):
