@@ -63,7 +63,7 @@ def title_matches_product(title, brand, model):
     ignored_intervening = {
         "gb", "tb", "black", "white", "blue", "red", "green",
         "purple", "gold", "silver", "midnight", "starlight",
-        "space", "deep", "pink", "yellow",
+        "space", "deep", "pink", "yellow", "ps5", "ps4", "console", "system", "bundle", "edition",
     }
     for token in title_tokens[suffix_index:suffix_index + 4]:
         if token in _VARIANT_SUFFIXES:
