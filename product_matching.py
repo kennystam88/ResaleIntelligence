@@ -6,7 +6,7 @@ import re
 # they immediately follow the requested model (e.g. iPhone 14 vs 14 Pro).
 _VARIANT_SUFFIXES = {
     "pro", "plus", "max", "ultra", "mini", "fe", "lite",
-    "se", "promax", "fold", "flip", "air", "ti", "super",
+    "se", "promax", "fold", "flip", "air", "ti", "super", "xl",
 }
 
 
