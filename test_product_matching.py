@@ -14,6 +14,11 @@ class ProductMatchingTests(unittest.TestCase):
             "Apple iPhone 14 Pro 128GB Space Black", "Apple", "iPhone 14"
         ))
 
+    def test_iphone_14_variant_after_capacity_is_rejected(self):
+        self.assertFalse(title_matches_product(
+            "Apple iPhone 14 128GB Pro Midnight", "Apple", "iPhone 14"
+        ))
+
     def test_iphone_14_plus_is_not_standard_iphone_14(self):
         self.assertFalse(title_matches_product(
             "Apple iPhone 14 Plus Unlocked", "Apple", "iPhone 14"
