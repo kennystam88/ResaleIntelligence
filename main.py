@@ -15,6 +15,7 @@ from pathlib import Path
 from database import get_connection, initialise_database
 from ebay_scanner import get_scanner_status, run_scanner_forever, focused_mode
 from focused_search import focused_candidate
+from category_research import category_performance, model_research_links, research_url, RESEARCH_SAMPLES
 from ebay_notifications import router as ebay_notifications_router
 from sales_data import router as sales_data_router, _authorise
 from sold_comps import router as sold_comps_router
@@ -607,6 +608,54 @@ def opportunity_alerts(rows):
     )
 
 
+@app.get("/api/category-performance")
+def category_performance_api():
+    return {"categories": category_performance(build_opportunities()),
+            "note": "Profit rankings use eligible listings with verified comparable sales."}
+
+
+@app.get("/research", response_class=HTMLResponse)
+def research_page():
+    categories = category_performance(build_opportunities())
+    def display(value, suffix=""):
+        return "Awaiting evidence" if value is None else f"{value:g}{suffix}"
+    rows = "".join(
+        f"<tr><td>{escape(c['category'])}</td><td>{c['listings']}</td>"
+        f"<td>{c['valued']}</td><td>{c['eligible']}</td>"
+        f"<td>{'Awaiting evidence' if c['median_net_profit'] is None else '£' + format(c['median_net_profit'], '.2f')}</td>"
+        f"<td>{display(c['median_roi'], '%')}</td></tr>" for c in categories)
+    samples = "".join(
+        f"<li><a href='{escape(research_url(s['query']))}'>{escape(s['query'])}</a> · "
+        f"£{s['average']:.2f} average sold price · {s['sell_through']:.2f}% sell-through</li>"
+        for s in RESEARCH_SAMPLES)
+    links = model_research_links()
+    sections = "".join(
+        f"<details><summary>{escape(group)}</summary><ul>" + "".join(
+            f"<li><a href='{escape(m['url'])}'>{escape(m['query'])}</a></li>"
+            for m in links if m["group"] == group) + "</ul></details>"
+        for group in dict.fromkeys(m["group"] for m in links))
+    return HTMLResponse(f"""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Category research</title><style>
+body{{font:16px system-ui;max-width:1050px;margin:2rem auto;padding:0 1rem;color:#172638;background:#f7f9fc}}
+a{{color:#174d9b}} table{{border-collapse:collapse;width:100%;background:white}}
+td,th{{padding:.65rem;text-align:left;border-bottom:1px solid #d6dce5}}
+details{{background:white;padding:.8rem;margin:.5rem 0}} summary{{cursor:pointer;font-weight:600}}
+.scroll{{overflow:auto}} p,li{{line-height:1.55}}</style>
+<p><a href="/">Back to dashboard</a> · <a href="/evidence">Sold evidence queue</a></p>
+<h1>Category research</h1><p>Compare current listings across the ten research categories.
+Profit and return use eligible listings with verified comparable sales. Categories without
+enough evidence remain unranked by profit.</p>
+<div class="scroll"><table><thead><tr><th>Category</th><th>Listings</th><th>Valued</th>
+<th>BUY</th><th>Median net profit</th><th>Median ROI</th></tr></thead><tbody>{rows}</tbody></table></div>
+<h2>eBay Product Research samples</h2><p>Manually reviewed UK searches on 20 December 2026
+for the preceding 30 days. These broad results include accessories and variants.
+They are research context and do not count as verified comparable sales.</p><ul>{samples}</ul>
+<h2>Research the 100 target models</h2><p>Open a model in free eBay Product Research.
+Check condition, exact specification, sold prices and sell-through before recording
+individual completed-sale evidence in the evidence queue.</p>{sections}</html>""")
+
+
 @app.get("/api/evidence-queue")
 def evidence_queue_api(limit: int = Query(default=25, ge=1, le=100)):
     opportunities = build_opportunities()
@@ -942,7 +991,7 @@ Sold-price evidence is separate from active asking prices; do not treat an askin
 {alert_list}
 {('<p>No listings currently pass the BUY checks.</p>' if not top_bargains else '')}
 <h2>Opportunity assessment</h2>
-<p><a href="/evidence">Research sold-price evidence</a></p>
+<p><a href="/evidence">Research sold-price evidence</a> · <a href="/research">Category performance and eBay Product Research</a></p>
 <p class="sub">Automatic sold collection · {"Enabled" if sold_status["enabled"] and sold_status["provider_configured"] else "Not active"}
 · <a href="/api/sold-collection/status">Collection status</a></p>
 <p class="sub">Email alerts · {"Enabled" if email_status["enabled"] and email_status["configured"] else "Not active"}

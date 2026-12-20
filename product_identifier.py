@@ -96,6 +96,10 @@ def identify_product(title, condition=""):
                   if re.search(rf"(?<![A-Za-z0-9]){re.escape(candidate)}(?![A-Za-z0-9])", text, re.I)), None)
     model = next((re.sub(r"\s+", " ", match.group(0)).strip()
                   for pattern in MODEL_PATTERNS if (match := pattern.search(text))), None)
+    from model_catalogue import catalogue_identity
+    known = catalogue_identity(title)
+    if known:
+        brand, model, category = known
     if not brand and model:
         for prefix, maker in (("iphone ", "Apple"), ("galaxy ", "Samsung"),
                               ("playstation ", "Sony")):
@@ -157,7 +161,10 @@ def is_primary_product_sale(title, category, brand=None, model=None):
             "cfi-", "playstation 5 slim", "playstation 5 pro",
             "ps5 slim", "ps5 pro",
         )
-        return explicit_console or any(signal in text for signal in hardware_signals)
+        from model_catalogue import catalogue_identity
+        known = catalogue_identity(title)
+        return explicit_console or any(signal in text for signal in hardware_signals) or bool(
+            known and known[2] == "Games Consoles")
 
     if category_key == "home appliances" and (brand or "").casefold() == "dyson":
         accessory_terms = (

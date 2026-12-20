@@ -31,6 +31,16 @@ _TOKEN = None
 _TOKEN_EXPIRES_AT = 0
 
 DEFAULT_SEARCH_TERMS = FOCUSED_TERMS
+FOCUSED_BATCH_SIZE = 20
+
+
+def scan_terms_for_cycle(terms, interval_seconds, now=None):
+    """Rotate batches to keep daily request volume near the previous level."""
+    if len(terms) <= FOCUSED_BATCH_SIZE:
+        return terms
+    batches = (len(terms) + FOCUSED_BATCH_SIZE - 1) // FOCUSED_BATCH_SIZE
+    slot = int((time.time() if now is None else now) // max(300, interval_seconds)) % batches
+    return terms[slot * FOCUSED_BATCH_SIZE:(slot + 1) * FOCUSED_BATCH_SIZE]
 
 
 def focused_mode():
@@ -116,7 +126,11 @@ def get_scanner_status():
     _STATUS["configured"] = settings["configured"]
     return {**_STATUS, "marketplace": "EBAY_GB", "search_terms": settings["search_terms"],
             "min_price": settings["min_price"], "max_price": settings["max_price"],
-            "scan_interval_seconds": settings["scan_interval_seconds"]}
+            "scan_interval_seconds": settings["scan_interval_seconds"],
+            "focused_search": focused_mode(), "batch_size": FOCUSED_BATCH_SIZE,
+            "coverage_minutes": ((len(settings["search_terms"]) + FOCUSED_BATCH_SIZE - 1)
+                                 // FOCUSED_BATCH_SIZE * settings["scan_interval_seconds"] // 60
+                                 if focused_mode() else None)}
 
 
 def _http_json(url, data=None, headers=None):
@@ -232,7 +246,15 @@ def scan_once():
     token = _get_access_token(settings)
     added = 0
     with closing(get_connection()) as connection:
-        for term in settings["search_terms"]:
+        terms = settings["search_terms"]
+        if focus:
+            from category_research import prioritise_researched_terms
+            sales = connection.execute("""SELECT p.brand, p.model, s.sold_at
+                FROM completed_sales s JOIN products p ON p.id=s.product_id
+                WHERE s.verified=1""").fetchall()
+            terms = prioritise_researched_terms(terms, sales)
+            terms = scan_terms_for_cycle(terms, settings["scan_interval_seconds"])
+        for term in terms:
             for item in _search_items(token, term, 0, settings["max_price"]):
                 url, title = item.get("itemWebUrl"), item.get("title")
                 price_value = (item.get("price") or {}).get("value")
