@@ -187,3 +187,22 @@ configuration. /api/email-alerts/status reports whether alerts are configured.
 A digest contains up to ten newly strong opportunities. Listings already
 reserved for a delivery are not sent again. An uncertain delivery is recorded
 for review to avoid duplicate messages.
+
+Buying workspace
+----------------
+Open /workspace and load the workspace using the existing admin token. Rules,
+watchlists, purchases and comparison notes are stored in the app database and
+shared across devices using that token. Saving rules changes scanner categories,
+budget and profit assumptions for the whole app. An empty category selection scans
+all configured categories. Price history records observed changes from the next scan.
+
+Profit scenarios use the lowest, median and highest comparable sold prices after
+valuation filtering. Recent comparable sales are a demand indicator, not a forecast
+of time to sell. Purchase records calculate realised profit and variance against an
+optional estimate. Marketplace searches open external sites for manual comparison;
+recorded comparisons do not automatically become verified sales. The app does not
+automatically collect listings from Gumtree, Facebook Marketplace or Vinted.
+
+Set EMAIL_DAILY_SUMMARY_ENABLED=true alongside configured email alerts to send up
+to ten eligible opportunities once per day, including previously sent listings.
+With this option off, email alerts include only newly qualifying strong listings.

@@ -44,3 +44,10 @@ class EmailAlertTests(unittest.TestCase):
         sender.assert_not_called()
         self.assertEqual(email_alerts.deliver_alerts(lambda: [self.row], self.now, sender), "delivery_uncertain")
         self.assertEqual(email_alerts.deliver_alerts(lambda: [self.row], self.now + timedelta(days=1), sender), "no_new_alerts")
+
+    def test_daily_summary_can_repeat_eligible_items(self):
+        sender = Mock()
+        with patch.dict(os.environ, {"EMAIL_DAILY_SUMMARY_ENABLED": "true"}):
+            self.assertEqual(email_alerts.deliver_alerts(lambda: [self.row], self.now, sender), "sent")
+            self.assertEqual(email_alerts.deliver_alerts(lambda: [self.row], self.now + timedelta(days=1), sender), "sent")
+        self.assertEqual(sender.call_count, 2)

@@ -15,6 +15,7 @@ def email_settings():
     except ValueError:
         port = 0
     return {"enabled": os.getenv("EMAIL_ALERTS_ENABLED", "").lower() in {"1", "true", "yes", "on"},
+            "daily_summary": os.getenv("EMAIL_DAILY_SUMMARY_ENABLED", "").lower() in {"1", "true", "yes", "on"},
             "recipient": os.getenv("ALERT_EMAIL_TO", "").strip(),
             "sender": os.getenv("ALERT_EMAIL_FROM", "").strip(),
             "host": os.getenv("SMTP_HOST", "").strip(),
@@ -27,8 +28,8 @@ def _send_digest(settings, rows):
     message = EmailMessage()
     message["From"] = settings["sender"]
     message["To"] = settings["recipient"]
-    message["Subject"] = f"Resale Intelligence — {len(rows)} strong bargain(s)"
-    lines = ["New evidence-backed opportunities. Estimates require your review.", ""]
+    message["Subject"] = f"Resale Intelligence — {len(rows)} bargain(s)"
+    lines = ["Evidence-backed opportunities. Estimates require your review.", ""]
     for row in rows:
         item, profit = row["item"], row["profit"]
         lines.extend([item["title"], f"Buy £{item['purchase_price']:.2f} · "
@@ -49,7 +50,7 @@ def email_alert_status():
     return {"enabled": settings["enabled"],
             "configured": bool(settings["recipient"] and settings["sender"] and settings["host"]
                                and 0 < settings["port"] < 65536),
-            "last_run": dict(last) if last else None}
+            "daily_summary": settings["daily_summary"], "last_run": dict(last) if last else None}
 
 
 def deliver_alerts(rows_factory, now=None, sender=_send_digest):
@@ -65,8 +66,8 @@ def deliver_alerts(rows_factory, now=None, sender=_send_digest):
             return "daily_limit_reached"
         reserved = {row["id"] for row in connection.execute("SELECT id FROM email_alert_items").fetchall()}
     rows = [row for row in rows_factory() if not row["item"]["is_demo"]
-            and row["score"]["eligible"] and row["score"]["rating"] == "STRONG"
-            and row["profit"] and str(row["item"]["id"]) not in reserved][:10]
+            and row["score"]["eligible"] and (settings["daily_summary"] or row["score"]["rating"] == "STRONG")
+            and row["profit"] and (settings["daily_summary"] or str(row["item"]["id"]) not in reserved)][:10]
     if not rows:
         return "no_new_alerts"
     with closing(get_connection()) as connection:

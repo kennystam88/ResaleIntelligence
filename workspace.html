@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buying workspace</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101827;color:#f8fafc;font:15px system-ui}main{max-width:1120px;margin:auto;padding:24px}
+a{color:#93c5fd}section,article{background:#1e293b;padding:18px;border-radius:10px;margin:16px 0}h1,h2,h3{margin:0 0 12px}
+label{display:block;margin:8px 0}input,select,button{font:inherit;padding:8px;border-radius:6px;border:1px solid #526174;background:#111c2e;color:#fff}
+button{cursor:pointer;background:#24549a}button:disabled{opacity:.5;cursor:default}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}
+small,.muted{color:#b3c0d0}nav{display:flex;gap:12px;flex-wrap:wrap}table{border-collapse:collapse;width:100%}td,th{padding:9px;text-align:left;border-bottom:1px solid #475569}.scroll{overflow:auto}
+#message{white-space:pre-wrap;color:#ffe39a}button.secondary{background:#334155}input[type=checkbox]{width:auto}.checks label{display:flex;gap:8px;align-items:center}
+</style></head><body><main>
+<a href="/">Back to dashboard</a><h1>Buying workspace</h1>
+<p class="muted">Manage your watchlist, buying rules, purchases and comparisons.</p>
+<section><h2>Workspace access</h2><form id="connect"><label>Existing admin token <input id="token" type="password" autocomplete="off" required></label>
+<button>Load workspace</button></form><small>The token is held only while this page is open.</small></section>
+<p id="message" role="status"></p>
+<div id="content" hidden>
+<nav><a href="#summary">Daily summary</a><a href="#watch">Watchlist</a><a href="#rules">Buying rules</a>
+<a href="#purchases">Purchases</a><a href="#compare">Market comparisons</a></nav>
+<section id="summary"><h2>Daily summary</h2><div id="summaryBody"></div></section>
+<section id="watch"><h2>Watchlist & price drops</h2><div id="watchBody"></div>
+<h3>Find a listing to watch</h3><input id="search" placeholder="Search current listings"><div id="findBody"></div></section>
+<section id="rules"><h2>Buying rules</h2><form id="rulesForm"><div class="grid" id="ruleFields"></div>
+<h3>Scan categories</h3><p class="muted">Leave all unchecked to scan every category.</p><div class="grid checks" id="categories"></div>
+<button>Save rules</button></form></section>
+<section id="purchases"><h2>Purchases & actual profit</h2><form id="purchaseForm"><div class="grid">
+<label>Item <input name="title" required></label><label>Category <select name="category" id="purchaseCategory"></select></label>
+<label>Bought on <input name="bought_at" type="date" required></label><label>Buy price £ <input name="purchase_price" type="number" min="0" step="0.01" required></label>
+<label>Sale price £ <input name="sale_price" type="number" min="0" step="0.01"></label><label>Fees £ <input name="fees" type="number" min="0" step="0.01" value="0"></label>
+<label>Estimated profit £ <input name="estimated_profit" type="number" step="0.01"></label>
+<label>Postage £ <input name="postage" type="number" min="0" step="0.01" value="0"></label><label>Other costs £ <input name="other_costs" type="number" min="0" step="0.01" value="0"></label></div>
+<button id="purchaseSave">Add purchase</button><button type="button" class="secondary" id="cancelEdit" hidden>Cancel edit</button></form>
+<div id="purchaseBody"></div></section>
+<section id="compare"><h2>Cross-market comparisons</h2><p class="muted">Open searches and record prices you observe. Asking prices never become verified sales automatically.</p>
+<label>Search phrase <input id="marketQuery" placeholder="e.g. Dyson V7"></label><div id="marketLinks"></div>
+<form id="compareForm"><div class="grid"><label>Item <input name="title" required></label>
+<label>Marketplace <select name="marketplace"><option>Gumtree</option><option>Facebook Marketplace</option><option>Vinted</option><option>eBay UK</option><option>Other</option></select></label>
+<label>Price £ <input name="price" type="number" min="0.01" step="0.01" required></label>
+<label>Price type <select name="kind"><option value="asking">Asking</option><option value="sold">Observed sold</option></select></label>
+<label>Observed on <input name="observed_at" type="date" required></label><label>Listing link <input name="url" type="url"></label></div>
+<button>Add comparison</button></form><div id="comparisonBody"></div></section>
+</div></main>
+<script>
+const $=id=>document.getElementById(id), money=n=>`£${Number(n).toFixed(2)}`;
+let token='', state=null, listings=[], watched=[], editing=-1;
+const fields=[['min_buy','Minimum buy £'],['max_buy','Maximum buy £'],['min_profit','Minimum profit £'],['min_roi','Minimum ROI %'],['fee_rate','Fee rate (0–1)'],['postage','Postage £'],['packaging','Packaging £'],['repairs','Repairs £'],['returns','Returns allowance £']];
+function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
+function clear(id){$(id).replaceChildren()}
+function button(text,fn){const b=el('button',text,'secondary');b.type='button';b.onclick=fn;return b}
+function link(text,url){const a=el('a',text);try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)){a.href=u.href;a.target='_blank';a.rel='noopener noreferrer'}}catch{}return a}
+function message(text){$('message').textContent=text}
+async function request(path,options={}){const r=await fetch(path,{...options,headers:{'Content-Type':'application/json','X-Admin-Token':token,...options.headers}});if(!r.ok){let d=await r.json().catch(()=>({}));throw Error(typeof d.detail==='string'?d.detail:`Request failed (${r.status})`)}return r.json()}
+async function load(){state=await request('/api/workspace');watched=(await request('/api/workspace/watchlist')).listings;
+ listings=(await request('/api/workspace/listing-choices')).opportunities;
+ const selected=new URLSearchParams(location.search).get('listing');if(selected){const match=listings.find(x=>String(x.listing_id)===selected);if(match)$('search').value=match.title;location.hash='watch'}
+ $('content').hidden=false;render();message('Workspace loaded.')}
+async function save(){try{const result=await request('/api/workspace',{method:'PUT',body:JSON.stringify({version:state.version,workspace:state.workspace})});state=result;watched=(await request('/api/workspace/watchlist')).listings;listings=(await request('/api/workspace/listing-choices')).opportunities;render();message('Saved.')}catch(e){await load().catch(()=>{});message(e.message);}}
+$('connect').onsubmit=async e=>{e.preventDefault();token=$('token').value;try{await load();$('token').value=''}catch(e){message(e.message)}};
+function render(){renderRules();renderWatch();renderFind();renderPurchases();renderComparisons();renderSummary()}
+function renderRules(){clear('ruleFields');for(const [key,label] of fields){const l=el('label',label),i=el('input');i.type='number';i.step='any';i.min='0';i.name=key;i.value=state.workspace.rules[key];i.required=true;l.append(i);$('ruleFields').append(l)}
+ clear('categories');clear('purchaseCategory');for(const cat of state.categories){const l=el('label'),c=el('input');c.type='checkbox';c.value=cat;c.checked=state.workspace.rules.categories.includes(cat);l.append(c,document.createTextNode(cat));$('categories').append(l);const o=el('option',cat);o.value=cat;$('purchaseCategory').append(o)}}
+$('rulesForm').onsubmit=async e=>{e.preventDefault();const data=new FormData(e.target),r={};for(const [key] of fields)r[key]=Number(data.get(key));r.categories=[...$('categories').querySelectorAll('input:checked')].map(i=>i.value);if(r.max_buy<=r.min_buy){message('Maximum buy must exceed minimum buy.');return}state.workspace.rules=r;await save()};
+function renderWatch(){clear('watchBody');if(!watched.length)$('watchBody').append(el('p','No saved listings yet.'));for(const w of watched){const a=el('article');a.append(link(w.title,w.listing_url),el('p',`${money(w.purchase_price)} · ${w.listing_status}`));
+ const h=w.history||[];if(h.length>1&&h[0].price<h[1].price)a.append(el('p',`Price drop ${money(h[1].price-h[0].price)}`));
+ a.append(el('small',h.map(p=>`${money(p.price)} on ${p.observed_at.slice(0,10)}`).join(' · ')),button('Remove',async()=>{state.workspace.watchlist=state.workspace.watchlist.filter(id=>id!==w.id);await save()}));$('watchBody').append(a)}}
+function renderFind(){clear('findBody');const q=$('search').value.toLowerCase();for(const x of listings.filter(x=>!x.demo&&x.title.toLowerCase().includes(q)).slice(0,20)){const a=el('article');a.append(link(x.title,x.listing_url),el('p',money(x.purchase_price)));const b=button(state.workspace.watchlist.includes(x.listing_id)?'Watching':'Watch',async()=>{if(!state.workspace.watchlist.includes(x.listing_id)){state.workspace.watchlist.push(x.listing_id);await save()}});b.disabled=state.workspace.watchlist.includes(x.listing_id);a.append(b);$('findBody').append(a)}}
+$('search').oninput=()=>{if(state)renderFind()};
+function renderPurchases(){clear('purchaseBody');let total=0;state.workspace.purchases.forEach((p,index)=>{const a=el('article');const profit=p.sale_price==null?null:p.sale_price-p.purchase_price-p.fees-p.postage-p.other_costs;if(profit!==null)total+=profit;
+ a.append(el('h3',p.title),el('p',`${p.bought_at} · Bought ${money(p.purchase_price)} · ${profit===null?'Unsold':`Actual profit ${money(profit)}`}`),
+ button('Edit',()=>{editing=index;for(const [k,v] of Object.entries(p)){const f=$('purchaseForm').elements.namedItem(k);if(f)f.value=v??''}$('purchaseSave').textContent='Save purchase';$('cancelEdit').hidden=false;location.hash='purchases'}),
+ button('Delete',async()=>{if(confirm('Delete this purchase?')){state.workspace.purchases.splice(index,1);await save()}}));if(profit!==null&&p.estimated_profit!=null)a.append(el('p',`Against estimate ${money(profit-p.estimated_profit)}`));$('purchaseBody').append(a)});$('purchaseBody').prepend(el('p',`Total realised profit ${money(total)}`))}
+function resetPurchase(){editing=-1;$('purchaseForm').reset();$('purchaseSave').textContent='Add purchase';$('cancelEdit').hidden=true}
+$('cancelEdit').onclick=resetPurchase;
+$('purchaseForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),p={title:f.get('title'),category:f.get('category'),bought_at:f.get('bought_at'),purchase_price:Number(f.get('purchase_price')),sale_price:f.get('sale_price')===''?null:Number(f.get('sale_price')),estimated_profit:f.get('estimated_profit')===''?null:Number(f.get('estimated_profit')),fees:Number(f.get('fees')),postage:Number(f.get('postage')),other_costs:Number(f.get('other_costs'))};if(editing<0)state.workspace.purchases.push(p);else state.workspace.purchases[editing]=p;resetPurchase();await save()};
+function renderComparisons(){clear('comparisonBody');state.workspace.comparisons.forEach((c,i)=>{const a=el('article');a.append(el('h3',c.title),el('p',`${c.marketplace} · ${c.kind} ${money(c.price)} · ${c.observed_at}`));if(c.url)a.append(link('Source',c.url));a.append(button('Delete',async()=>{if(confirm('Delete comparison?')){state.workspace.comparisons.splice(i,1);await save()}}));$('comparisonBody').append(a)})}
+$('compareForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);state.workspace.comparisons.push({title:f.get('title'),marketplace:f.get('marketplace'),price:Number(f.get('price')),kind:f.get('kind'),observed_at:f.get('observed_at'),url:f.get('url')});e.target.reset();await save()};
+function marketLinks(){clear('marketLinks');const q=encodeURIComponent($('marketQuery').value.trim());if(!q)return;const a=el('p');for(const [name,url] of [['eBay UK',`https://www.ebay.co.uk/sch/i.html?_nkw=${q}`],['Vinted',`https://www.vinted.co.uk/catalog?search_text=${q}`],['Gumtree',`https://www.gumtree.com/for-sale/uk/srpsearch+${q}`],['Facebook Marketplace',`https://www.facebook.com/marketplace/search/?query=${q}`]])a.append(link(name,url),document.createTextNode(' · '));$('marketLinks').append(a)}
+$('marketQuery').oninput=marketLinks;
+function renderSummary(){clear('summaryBody');const eligible=listings.filter(x=>x.eligible&&!x.demo);$('summaryBody').append(el('p',`${new Date().toLocaleDateString()} · ${eligible.length} eligible listings · ${watched.length} watched`));
+ for(const x of eligible.slice(0,10)){const p=el('p');p.append(link(x.title,x.listing_url),document.createTextNode(` · Estimated ${money(x.net_profit)}`));if(x.profit_scenarios){const s=x.profit_scenarios;p.append(el('small',` · Range ${money(s.conservative??x.net_profit)}–${money(s.optimistic??x.net_profit)}`))}if(x.demand)p.append(el('small',` · ${x.demand.recent_sales} comparable sales in 90 days`));$('summaryBody').append(p)}
+ const counts={};for(const p of state.workspace.purchases)counts[p.category]=(counts[p.category]||0)+1;const best=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];if(best)$('summaryBody').append(el('p',`Most purchased category: ${best[0]} (${best[1]} purchases)`));}
+const today=new Date().toISOString().slice(0,10);document.querySelectorAll('input[type=date]').forEach(i=>i.value=today);
+</script></body></html>

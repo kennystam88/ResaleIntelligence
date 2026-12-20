@@ -104,6 +104,12 @@ def _ensure_sqlite_column(cursor, table_name, column_name, definition):
 
 def _initialise_sqlite(connection):
     cursor = connection.cursor()
+    cursor.execute("""CREATE TABLE IF NOT EXISTS workspace_state (
+        id TEXT PRIMARY KEY, version INTEGER NOT NULL, payload TEXT NOT NULL)""")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS listing_price_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id INTEGER NOT NULL,
+        price REAL NOT NULL, observed_at TEXT NOT NULL,
+        FOREIGN KEY (listing_id) REFERENCES listings(id))""")
     cursor.execute("""CREATE TABLE IF NOT EXISTS sold_collection_runs (
         id TEXT PRIMARY KEY, product_id BIGINT NOT NULL, status TEXT NOT NULL,
         imported INTEGER DEFAULT 0, started_at TEXT NOT NULL
@@ -176,6 +182,8 @@ def _initialise_sqlite(connection):
 
 def _initialise_postgres(connection):
     statements = [
+        """CREATE TABLE IF NOT EXISTS workspace_state (
+            id TEXT PRIMARY KEY, version INTEGER NOT NULL, payload TEXT NOT NULL)""",
         """CREATE TABLE IF NOT EXISTS email_alert_runs (
             id TEXT PRIMARY KEY, status TEXT NOT NULL, started_at TEXT NOT NULL
         )""",
@@ -197,6 +205,9 @@ def _initialise_postgres(connection):
             listing_status TEXT DEFAULT 'active', is_demo INTEGER DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )""",
+        """CREATE TABLE IF NOT EXISTS listing_price_history (
+            id BIGSERIAL PRIMARY KEY, listing_id BIGINT NOT NULL REFERENCES listings(id),
+            price DOUBLE PRECISION NOT NULL, observed_at TEXT NOT NULL)""",
         """CREATE TABLE IF NOT EXISTS price_benchmarks (
             id BIGSERIAL PRIMARY KEY, product_id BIGINT NOT NULL REFERENCES products(id),
             median_sold_price DOUBLE PRECISION, average_sold_price DOUBLE PRECISION,

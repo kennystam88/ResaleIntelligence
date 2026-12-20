@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 from database import get_connection
 from product_identifier import identify_product
 from listing_freshness import FRESHNESS_HOURS
+from workspace_data import saved_rules
 
 # Load local .env for direct scanner use; hosted environments use service env vars.
 load_dotenv()
@@ -50,8 +51,41 @@ def scanner_settings():
             "scan_interval_seconds": max(300, int(os.getenv("EBAY_SCAN_INTERVAL_SECONDS", "900")))}
 
 
+def apply_buying_rules(settings, rules):
+    if not rules:
+        return settings
+    settings = {**settings, "min_price": rules.min_buy, "max_price": rules.max_buy}
+    if rules.categories:
+        special = {"power tool": "Power Tools", "cordless drill": "Power Tools",
+                   "impact driver": "Power Tools", "angle grinder": "Power Tools",
+                   "mountain bike components": "Bicycles and Fitness",
+                   "guitar effects pedal": "Musical Instruments"}
+        classified = [(term, special.get(term.casefold(), identify_product(term)["category"]))
+                      for term in settings["search_terms"]]
+        settings["search_terms"] = [term for term, category in classified if category in rules.categories]
+        defaults = {"Power Tools": "cordless drill", "Hand Tools": "socket set", "Collectibles": "LEGO Technic",
+                    "Games Consoles": "PlayStation 5 console", "Cameras": "mirrorless camera",
+                    "Home Appliances": "Dyson vacuum", "Garden Equipment": "lawn mower",
+                    "Bicycles and Fitness": "mountain bike components", "Musical Instruments": "guitar",
+                    "Computer Components": "graphics card", "Computers": "gaming mini PC",
+                    "Phones and Tablets": "iPhone", "Audio": "headphones", "Networking": "wifi router",
+                    "Baby and Kids": "pushchair"}
+        present = {category for _, category in classified}
+        settings["search_terms"] += [defaults[category] for category in rules.categories
+                                     if category not in present and category in defaults]
+    return settings
+
+
+def record_listing_price(connection, listing_id, price, observed_at):
+    previous = connection.execute("SELECT price FROM listing_price_history WHERE listing_id=? "
+                                  "ORDER BY id DESC LIMIT 1", (listing_id,)).fetchone()
+    if not previous or round(float(previous["price"]), 2) != round(float(price), 2):
+        connection.execute("INSERT INTO listing_price_history (listing_id, price, observed_at) VALUES (?, ?, ?)",
+                           (listing_id, round(float(price), 2), observed_at))
+
+
 def get_scanner_status():
-    settings = scanner_settings()
+    settings = apply_buying_rules(scanner_settings(), saved_rules())
     _STATUS["configured"] = settings["configured"]
     return {**_STATUS, "marketplace": "EBAY_GB", "search_terms": settings["search_terms"],
             "min_price": settings["min_price"], "max_price": settings["max_price"],
@@ -147,7 +181,9 @@ def _get_or_create_product(connection, identity):
 
 
 def scan_once():
-    settings = scanner_settings()
+    settings = apply_buying_rules(scanner_settings(), saved_rules())
+    if not settings["search_terms"]:
+        raise RuntimeError("No search terms match the selected categories.")
     if not settings["configured"]:
         raise RuntimeError("Set EBAY_CLIENT_ID and EBAY_CLIENT_SECRET to enable live scanning.")
     if settings["min_price"] < 0 or settings["max_price"] <= settings["min_price"]:
@@ -192,6 +228,8 @@ def scan_once():
                         (canonical_url,)
                     ).fetchone()
                 condition = item.get("condition") or "Unknown"
+                if existing:
+                    record_listing_price(connection, existing["id"], acquisition, seen_at.isoformat())
                 in_budget = settings["min_price"] <= acquisition <= settings["max_price"]
                 if not in_budget:
                     if existing:
@@ -211,8 +249,9 @@ def scan_once():
                         (product_id, title, acquisition, condition, seen_at.isoformat(), existing["id"])
                     )
                     continue
-                connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo,last_seen_at) VALUES (?,?,?,?,?,?,0,?)",
+                inserted = connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo,last_seen_at) VALUES (?,?,?,?,?,?,0,?)",
                     (product_id, "eBay UK", title, canonical_url, acquisition, condition, seen_at.isoformat()))
+                record_listing_price(connection, inserted.lastrowid, acquisition, seen_at.isoformat())
                 added += 1
         # Search results are capped, so absence only means the listing has not
         # been seen recently. It does not establish that the item has ended.

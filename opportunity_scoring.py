@@ -13,16 +13,18 @@ def score_opportunity(profit_result, valuation=None, identity=None, condition=No
     roi = float(profit_result["roi"])
     score = 0.0
     reasons = []
-    if profit >= 10:
-        score += min(30, 15 + (profit - 10) * 0.5)
+    minimum_profit = float(profit_result.get("minimum_profit", 10))
+    minimum_roi = float(profit_result.get("minimum_roi", 20))
+    if profit >= minimum_profit:
+        score += min(30, 15 + (profit - minimum_profit) * 0.5)
         reasons.append("Meets minimum profit target")
     else:
-        reasons.append("Below £10 minimum profit")
-    if roi >= 20:
-        score += min(25, 15 + (roi - 20) * 0.25)
+        reasons.append(f"Below £{minimum_profit:g} minimum profit")
+    if roi >= minimum_roi:
+        score += min(25, 15 + (roi - minimum_roi) * 0.25)
         reasons.append("Meets minimum ROI target")
     else:
-        reasons.append("Below 20% minimum ROI")
+        reasons.append(f"Below {minimum_roi:g}% minimum ROI")
     confidence = float(valuation.get("confidence_score", 0) or 0)
     score += confidence * 0.25
     if valuation.get("valuation_available"):

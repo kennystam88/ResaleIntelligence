@@ -8,13 +8,14 @@ from urllib.parse import urlsplit
 from contextlib import closing
 from html import escape
 
-from fastapi import FastAPI, Query
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, Query, Header
+from fastapi.responses import HTMLResponse, FileResponse
+from pathlib import Path
 
 from database import get_connection, initialise_database
 from ebay_scanner import get_scanner_status, run_scanner_forever
 from ebay_notifications import router as ebay_notifications_router
-from sales_data import router as sales_data_router
+from sales_data import router as sales_data_router, _authorise
 from sold_comps import router as sold_comps_router
 from market_valuation import get_market_valuations
 from product_matching import extract_storage_capacity, has_storage_capacity, title_matches_product
@@ -25,6 +26,7 @@ from evidence_queue import build_evidence_queue
 from sold_collection import run_collection_forever, collection_status
 from listing_freshness import FRESHNESS_HOURS, is_recently_seen, freshness_summary
 from email_alerts import run_email_alerts_forever, email_alert_status
+from workspace_data import router as workspace_router, saved_rules, BuyingRules
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("resale_intelligence")
@@ -39,6 +41,18 @@ app = FastAPI(
 app.include_router(ebay_notifications_router)
 app.include_router(sales_data_router)
 app.include_router(sold_comps_router)
+app.include_router(workspace_router)
+
+
+@app.get("/workspace", response_class=HTMLResponse)
+def workspace_page():
+    return FileResponse(Path(__file__).with_name("workspace.html"), media_type="text/html")
+
+
+@app.get("/api/workspace/listing-choices")
+def workspace_listing_choices(x_admin_token: str | None = Header(default=None)):
+    _authorise(x_admin_token)
+    return opportunities_api(limit=2000, offset=0)
 
 
 DEMO_LISTINGS = [
@@ -218,7 +232,7 @@ async def startup():
     app.state.collection_task = asyncio.create_task(run_collection_forever(
         lambda: build_evidence_queue(build_opportunities(), _listing_storage_capacity)))
     app.state.email_task = asyncio.create_task(run_email_alerts_forever(
-        lambda: opportunity_alerts(build_opportunities())))
+        lambda: sorted(build_opportunities(), key=opportunity_rank, reverse=True)))
 
 
 @app.on_event("shutdown")
@@ -258,6 +272,8 @@ def _listing_dedupe_key(item):
 
 
 def build_opportunities(screening=None):
+    configured_rules = saved_rules()
+    rules = configured_rules or BuyingRules()
 
     # Fetch and release the listing-query transaction before performing the
     # per-product valuation work. Holding this connection open for the whole
@@ -319,6 +335,8 @@ def build_opportunities(screening=None):
     excluded = 0
     for item in listings:
         identity = identify_product(item["title"], item["condition"])
+        if configured_rules and configured_rules.categories and identity["category"] not in configured_rules.categories and not item["is_demo"]:
+            continue
         primary = identity["is_resale_item"] and is_primary_product_sale(
             item["title"], item["category"], item["brand"], item["model"])
         if not item["is_demo"] and not primary:
@@ -366,6 +384,7 @@ def build_opportunities(screening=None):
 
         profit = None
         maximum_buy = None
+        scenarios = None
         scoring_valuation = valuation
 
         if item["is_demo"] and resale is not None:
@@ -376,54 +395,34 @@ def build_opportunities(screening=None):
             }
 
         if resale is not None:
-            fee_rate = (
-                item["selling_fee_rate"]
-                if item["selling_fee_rate"] is not None
-                else 0.135
-            )
-
-            profit = calculate_profit(
-                purchase_price=float(item["purchase_price"] or 0),
-                resale_price=float(resale),
-                selling_fee_rate=float(fee_rate),
-                postage_cost=(
-                    4.50
-                    if item["postage_cost"] is None
-                    else float(item["postage_cost"])
-                ),
-                packaging_cost=(
-                    0.50
-                    if item["packaging_cost"] is None
-                    else float(item["packaging_cost"])
-                ),
-                repair_cost=float(item["repair_cost"] or 0),
-                return_allowance=float(item["return_allowance"] or 0)
-            )
-
-            maximum_buy = calculate_max_purchase_price(
-                float(resale),
-                selling_fee_rate=float(fee_rate),
-                postage_cost=(
-                    4.50
-                    if item["postage_cost"] is None
-                    else float(item["postage_cost"])
-                ),
-                packaging_cost=(
-                    0.50
-                    if item["packaging_cost"] is None
-                    else float(item["packaging_cost"])
-                ),
-                repair_cost=float(item["repair_cost"] or 0),
-                return_allowance=float(item["return_allowance"] or 0)
-            )
+            costs = dict(selling_fee_rate=rules.fee_rate, postage_cost=rules.postage,
+                         packaging_cost=rules.packaging, repair_cost=rules.repairs,
+                         return_allowance=rules.returns)
+            if configured_rules is None:
+                for field, column in (("selling_fee_rate", "selling_fee_rate"), ("postage_cost", "postage_cost"),
+                                      ("packaging_cost", "packaging_cost"), ("repair_cost", "repair_cost"),
+                                      ("return_allowance", "return_allowance")):
+                    if item[column] is not None:
+                        costs[field] = float(item[column])
+            profit = calculate_profit(float(item["purchase_price"] or 0), float(resale),
+                                      minimum_profit=rules.min_profit, minimum_roi=rules.min_roi, **costs)
+            maximum_buy = calculate_max_purchase_price(float(resale), target_profit=rules.min_profit,
+                                                       minimum_roi=rules.min_roi, **costs)
+            if valuation.get("valuation_available"):
+                scenarios = {}
+                for name, price in (("conservative", valuation.get("minimum_price")),
+                                    ("expected", resale), ("optimistic", valuation.get("maximum_price"))):
+                    if price is not None:
+                        scenarios[name] = calculate_profit(float(item["purchase_price"] or 0), float(price),
+                            minimum_profit=rules.min_profit, minimum_roi=rules.min_roi, **costs)["net_profit"]
 
         score = score_opportunity(
             profit,
             scoring_valuation,
             identity,
             condition,
-            buy_min=15,
-            buy_max=80
+            buy_min=rules.min_buy,
+            buy_max=rules.max_buy
         )
 
         if score["eligible"] and not (identity.get("brand") and identity.get("model")
@@ -450,12 +449,15 @@ def build_opportunities(screening=None):
                     "valuation_available", "median_price", "sales_count",
                     "recent_sales_count", "exact_matches", "adjusted_matches",
                     "confidence_score", "freshness", "reason", "storage_capacity_gb",
-                    "mismatched_sales_excluded", "outliers_removed"
+                    "mismatched_sales_excluded", "outliers_removed", "minimum_price", "maximum_price"
                 )
                 if key in valuation
             },
             "resale": resale,
             "profit": profit,
+            "profit_scenarios": scenarios,
+            "demand": {"recent_sales": valuation.get("recent_sales_count", 0), "window_days": 90,
+                       "note": "Recent comparable sales are a demand indicator, not time to sell."},
             "maximum_buy": maximum_buy,
             "score": score
         })
@@ -495,6 +497,8 @@ def bargains_page():
     cards = []
     for rank, row in enumerate(rows, 1):
         item, profit, evidence = row["item"], row["profit"], row["valuation"]
+        scenarios = row["profit_scenarios"] or {}
+        scenario_text = " · ".join(f"{name.title()} £{value:.2f}" for name, value in scenarios.items())
         link = item["listing_url"] or ""
         title = escape(item["title"])
         if link.startswith(("https://www.ebay.", "https://ebay.")):
@@ -504,6 +508,8 @@ def bargains_page():
                      f'ROI {profit["roi"]:.1f}%</p><p>{evidence.get("sales_count", 0)} comparable sales · '
                      f'Confidence {evidence.get("confidence_score", 0):.0f}/100 · '
                      f'Risk {escape(row["condition"]["risk_level"])}</p>'
+                     f'<p>Recent comparable sales: {row["demand"]["recent_sales"]} in 90 days</p>'
+                     f'<p>Profit range: {escape(scenario_text or "Unavailable")}</p>'
                      f'<p>Last seen {escape(str(item["last_seen_at"] or "Unknown"))}</p></article>')
     return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Top bargains</title>
@@ -594,6 +600,8 @@ def opportunities_api(
             "resale_estimate": row["resale"],
             "valuation": valuation,
             "net_profit": profit["net_profit"] if profit else None,
+            "profit_scenarios": row["profit_scenarios"],
+            "demand": row["demand"],
             "roi": profit["roi"] if profit else None,
             "maximum_buy": row["maximum_buy"],
             "opportunity_score": score["score"],
@@ -622,6 +630,7 @@ def dashboard(view: str = "all"):
     sold_status = collection_status()
     freshness = freshness_summary()
     email_status = email_alert_status()
+    display_rules = saved_rules() or BuyingRules()
 
     real_count = sum(
         1 for r in opportunities if not r["item"]["is_demo"]
@@ -739,7 +748,8 @@ def dashboard(view: str = "all"):
             "<tr>"
             f"<td>{listing_cell}"
             f"<small>{escape(item['marketplace'] or '')}</small>"
-            f"<small>Last seen: {escape(str(item['last_seen_at'] or 'Unknown'))}</small></td>"
+            f"<small>Last seen: {escape(str(item['last_seen_at'] or 'Unknown'))}</small>"
+            f"<small><a href='/workspace?listing={item['id']}'>Watch listing</a></small></td>"
             f"<td>{escape(item['category'] or row['identity']['category'] or '')}</td>"
             f"<td>£{buy:.2f}</td>"
             f"<td>{resale}<small>{escape(evidence)}</small></td>"
@@ -805,6 +815,7 @@ td small{{display:block;color:#9ca3af;margin-top:5px;max-width:260px;line-height
 <body>
 <header>RESALE INTELLIGENCE</header>
 <main>
+<p><a href="/workspace">Buying workspace</a> · <a href="/bargains">Top bargains</a></p>
 <div class="notice">{escape(scanner_message)}</div>
 <p class="sub">Listings not seen in the last {FRESHNESS_HOURS} hours are excluded. Search absence does not confirm an item has ended.</p>
 <p class="sub">{freshness["recent"]} recently seen · {freshness["unconfirmed_or_stale"]} unconfirmed or stale.</p>
@@ -844,7 +855,7 @@ recency, condition-risk and £15–£80 budget checks. REVIEW is not a buy signa
 <p class="sub">
 Showing up to 50 of {len(visible)} matching listings, ranked with verified BUY candidates first,
 then evidence-backed REVIEW listings, then listings awaiting sold data.
-Target buy price: £15–£80 · Minimum net profit: £10 · Minimum ROI: 20%.
+Target buy price: £{display_rules.min_buy:g}–£{display_rules.max_buy:g} · Minimum net profit: £{display_rules.min_profit:g} · Minimum ROI: {display_rules.min_roi:g}%.
 </p>
 <div class="table-wrap">
 <table>
