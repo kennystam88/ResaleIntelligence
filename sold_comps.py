@@ -1,7 +1,7 @@
 """Sold-comparable ingestion via SoldComps.io.
 
 This is an optional third-party provider, not an eBay API. Calls are explicit,
-admin-authenticated and limited to one product per request to control credits.
+admin-authenticated and limited to one product or a small capped batch.
 Only GBP sales with known prices and no provider exclusion flags are stored.
 """
 import hmac
