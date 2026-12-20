@@ -235,6 +235,7 @@ def _calculate_valuation(product_id, product, sales, target_condition=None, targ
 
     return {
         "product_id": product_id,
+        "storage_capacity_gb": target_capacity_gb,
         "median_price": round(median(prices), 2),
         "average_price": round(sum(prices) / sales_count, 2),
         "minimum_price": round(min(prices), 2),
