@@ -490,21 +490,36 @@ def dashboard():
 
     scored = [r for r in opportunities if r["profit"]]
 
+    eligible_count = sum(
+        1 for r in opportunities
+        if not r["item"]["is_demo"] and r["score"]["eligible"]
+    )
+    review_count = sum(
+        1 for r in opportunities
+        if not r["item"]["is_demo"] and r["score"]["rating"] == "REVIEW"
+    )
+    awaiting = sum(
+        1 for r in opportunities
+        if not r["item"]["is_demo"] and r["resale"] is None
+    )
+    # Only count profit on candidates that pass the evidence, recency,
+    # condition-risk and budget gates. REVIEW estimates are not buy signals.
     estimated_profit = sum(
         r["profit"]["net_profit"]
-        for r in scored
-        if not r["item"]["is_demo"]
-    )
-
-    awaiting = sum(
-        1 for r in opportunities if r["resale"] is None
+        for r in opportunities
+        if not r["item"]["is_demo"] and r["score"]["eligible"] and r["profit"]
     )
 
     table_rows = []
 
     display_opportunities = sorted(
         opportunities,
-        key=lambda row: row["score"]["score"],
+        key=lambda row: (
+            bool(row["score"]["eligible"]),
+            bool(row["valuation"].get("valuation_available")),
+            bool(row["profit"] and row["profit"]["net_profit"] > 0),
+            row["score"]["score"],
+        ),
         reverse=True
     )[:50]
 
@@ -556,9 +571,16 @@ def dashboard():
         risk = condition["risk_level"]
         reasons = "; ".join(score["reasons"])
 
+        listing_link = item.get("listing_url") or ""
+        listing_cell = (
+            f'<a href="{escape(listing_link, quote=True)}" target="_blank" '
+            f'rel="noopener noreferrer">{escape(item["title"] or "")}</a>'
+            if listing_link.startswith(("https://www.ebay.", "https://ebay."))
+            else escape(item["title"] or "")
+        )
         table_rows.append(
             "<tr>"
-            f"<td>{escape(item['title'] or '')}"
+            f"<td>{listing_cell}"
             f"<small>{escape(item['marketplace'] or '')}</small></td>"
             f"<td>{escape(item['category'] or row['identity']['category'] or '')}</td>"
             f"<td>£{buy:.2f}</td>"
@@ -627,29 +649,32 @@ td small{{display:block;color:#9ca3af;margin-top:5px;max-width:260px;line-height
 <main>
 <div class="notice">{escape(scanner_message)}</div>
 <div class="notice">
-Market valuation requires at least 3 verified completed sales.
-The app does not obtain sold-price data automatically through the Browse API.
-Import genuine completed-sale evidence through the protected admin API in /docs.
-Never enter active asking prices as completed sales.
+{("No listings currently qualify as verified BUY candidates. The app is keeping them out of the buy list until matching completed-sale evidence is strong enough." if eligible_count == 0 else f"{eligible_count} listing(s) currently pass the BUY checks.")}
+Sold-price evidence is separate from active asking prices; do not treat an asking price as a completed sale.
 </div>
 <h2>Overview</h2>
 <div class="cards">
-<div class="card"><h3>Listings tracked</h3><div class="value">{len(opportunities)}</div></div>
-<div class="card"><h3>Live listings</h3><div class="value">{real_count}</div></div>
-<div class="card"><h3>Demo listings</h3><div class="value">{demo_count}</div></div>
-<div class="card"><h3>Live estimated profit total</h3><div class="value">£{estimated_profit:.2f}</div></div>
+<div class="card"><h3>Live listings scanned</h3><div class="value">{real_count}</div></div>
+<div class="card"><h3>Verified BUY candidates</h3><div class="value">{eligible_count}</div></div>
+<div class="card"><h3>Need manual review</h3><div class="value">{review_count}</div></div>
+<div class="card"><h3>Awaiting sold evidence</h3><div class="value">{awaiting}</div></div>
+<div class="card"><h3>Verified candidate profit</h3><div class="value">£{estimated_profit:.2f}</div></div>
 </div>
 <h2>Opportunity assessment</h2>
 <p class="sub">
-Showing the 50 highest-scoring listings out of {len(opportunities)} tracked.<br>
-Target buy price: £15–£80 · Minimum net profit: £10 ·
-Minimum ROI: 20% · Scores are heuristic rankings, not guarantees.
+BUY means the listing passes the app's current profit, ROI, comparable-sales,
+recency, condition-risk and £15–£80 budget checks. REVIEW is not a buy signal.
+</p>
+<p class="sub">
+Showing up to 50 listings, ranked with verified BUY candidates first,
+then evidence-backed REVIEW listings, then listings awaiting sold data.
+Target buy price: £15–£80 · Minimum net profit: £10 · Minimum ROI: 20%.
 </p>
 <div class="table-wrap">
 <table>
 <thead>
 <tr>
-<th>Listing</th><th>Category</th><th>Buy price</th>
+<th>Listing (open)</th><th>Category</th><th>Buy price</th>
 <th>Resale estimate / evidence</th><th>Net profit</th>
 <th>ROI</th><th>Maximum buy</th>
 <th>Score</th><th>Risk</th>
