@@ -23,6 +23,16 @@ def _find_sequence(haystack, needle):
     return None
 
 
+def extract_storage_capacity(title):
+    """Return storage capacity in GB when a clear GB/TB value is present."""
+    matches = re.findall(r"(?<![a-z0-9])(\d+(?:\.\d+)?)\s*(tb|gb)\b", str(title or "").lower())
+    capacities = {
+        int(round(float(value) * (1024 if unit == "tb" else 1)))
+        for value, unit in matches
+    }
+    return next(iter(capacities)) if len(capacities) == 1 else None
+
+
 def title_matches_product(title, brand, model):
     """Return True only when title contains brand + exact model family.
 
