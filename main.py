@@ -314,7 +314,7 @@ def build_opportunities():
         condition = assess_condition(item["condition"], item["title"])
 
         valuation = (
-            valuations.get((item["product_id"], item["condition"], extract_storage_capacity(item["title"])))
+            valuations.get((item["product_id"], item["condition"], _listing_storage_capacity(item["title"])))
             if item["product_id"]
             else {
                 "valuation_available": False,
