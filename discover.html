@@ -21,13 +21,16 @@ nav,.filters,.actions,.stats{display:flex;gap:10px;flex-wrap:wrap;align-items:ce
 details{border-top:1px solid var(--line);padding-top:8px}summary{cursor:pointer;color:var(--accent)}.notice{color:var(--warn)}footer{padding:24px 0;color:var(--muted)}
 </style>
 <script src="/discover.js" defer></script>
+<script src="/research-workflow.js" defer></script>
 </head>
 <body>
 <header><div><small>UK resale workspace</small><h1>Resale Intelligence</h1>
 <p class="muted">Find promising listings, check the evidence and track your results.</p></div></header>
 <nav aria-label="Workspace navigation">
 <button id="discoverTab">Discover</button><button id="savedTab">Saved &amp; results</button>
+<button id="researchTab">Research &amp; rankings</button>
 <a href="/listings">Full dashboard</a><a href="/evidence">Sold research</a><a href="/research">Category research</a><a href="/workspace">Existing workspace</a>
+<a href="/feature-audit">Feature status</a>
 </nav>
 <main>
 <div class="stats" aria-label="Current overview">
@@ -44,7 +47,7 @@ details{border-top:1px solid var(--line);padding-top:8px}summary{cursor:pointer;
 <input id="search" placeholder="Search title, brand or model" aria-label="Search listings">
 <select id="category" aria-label="Category"><option value="">All categories</option></select>
 <select id="evidence" aria-label="Evidence filter"><option value="all">All evidence levels</option><option value="buy">Buy candidates</option><option value="verified">Verified valuation</option><option value="early">Early estimate</option><option value="unknown">No valuation</option></select>
-<select id="sort" aria-label="Sort listings"><option value="rank">Recommended order</option><option value="price">Lowest price</option><option value="profit">Highest estimated profit</option><option value="recent">Recently seen</option></select>
+<select id="sort" aria-label="Sort listings"><option value="rank">Recommended order</option><option value="personal">Personal estimated profit</option><option value="price">Lowest price</option><option value="profit">Highest estimated profit</option><option value="recent">Recently seen</option></select>
 <button id="refresh">Refresh</button>
 </div>
 <p id="status" role="status" class="muted">Loading listings…</p>
@@ -56,6 +59,37 @@ details{border-top:1px solid var(--line);padding-top:8px}summary{cursor:pointer;
 <div class="actions"><button id="export">Export notes</button><button id="import">Import notes</button><input id="importFile" type="file" accept=".json,application/json" hidden></div>
 <p id="savedStatus" role="status"></p><div class="grid" id="savedCards"></div>
 <div id="comparison" class="panel" hidden><h3>Saved comparison</h3><div id="comparisonRows"></div></div>
+</section>
+<section id="researchWorkflow" class="panel" hidden>
+<h2>Sold-price research</h2>
+<p class="muted">Review actual completed sales in eBay Product Research. Record matching sales here to calculate personal estimates and rank current listings on this device.</p>
+<p class="notice">Your review is required. Asking prices and undisclosed accepted offers do not count as confirmed sale prices. Evidence is saved in this browser and sent to the app for personal calculations. It does not change server-verified rankings.</p>
+<h3>Priority models</h3>
+<p class="muted">Up to 20 models with the most current listings, grouped by condition and capacity.</p>
+<label>Choose a model and condition<select id="researchModel"></select></label>
+<div id="researchLinks" class="actions"></div>
+<div class="fields">
+<label>Completed listing title<input id="researchTitle" placeholder="Exact sold listing title"></label>
+<label>Actual sold price £<input id="researchPrice" type="number" min=".01" step=".01"></label>
+<label>Sale date<input id="researchDate" type="date"></label>
+<label>Evidence page URL<input id="researchUrl" type="url" placeholder="https://…"></label>
+</div>
+<label><span><input id="researchConfirm" type="checkbox"> I checked the actual sold price, model, specification and condition.</span></label>
+<button id="addResearch">Record reviewed sale</button>
+<p id="researchMessage" role="status"></p>
+<h3>Bulk research</h3>
+<p class="muted">Export a template for the selected model or import a CSV of reviewed completed sales. Imported rows require review before use.</p>
+<div class="actions"><button id="researchTemplate">Download template</button><button id="researchExport">Export evidence CSV</button><button id="researchImport">Choose CSV</button><input id="researchFile" type="file" accept=".csv,text/csv" hidden></div>
+<div id="importReview" hidden>
+<p id="importPreview"></p>
+<label><span><input id="importConfirm" type="checkbox"> I reviewed every row against its source and exact product.</span></label>
+<button id="applyResearch">Add reviewed rows</button>
+</div>
+<h3>Recorded evidence</h3><div id="researchRecords"></div>
+<h3>Personal opportunity ranking</h3>
+<p class="muted">Uses your reviewed sales and the calculator costs below. Rankings require four distinct matching sales, including three in the last 90 days. Estimates are not guaranteed profits.</p>
+<p id="researchCalculationStatus" role="status" class="muted"></p>
+<div id="personalRanking" class="grid"></div>
 </section>
 <section class="panel">
 <h2>Profit calculator</h2>

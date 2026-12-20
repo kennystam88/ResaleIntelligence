@@ -35,7 +35,8 @@ function saveItem(item) {
   const key = keyOf(item);
   if (saved(item)) delete notes[key];
   else notes[key] = {listing_id:item.listing_id, title:item.title, purchase_price:item.purchase_price,
-    listing_url:listingLink(item.listing_url), saved_at:new Date().toISOString(), stage:"Watching", actual_profit:"", note:""};
+    listing_url:listingLink(item.listing_url), saved_at:new Date().toISOString(), stage:"Watching", actual_profit:"",
+    expected_sale:window.personalResearchAssessment?.(item)?.estimate ?? item.resale_estimate ?? "", actual_sale:"", note:""};
   persist(); render(); renderNotes();
 }
 function evidenceLevel(item) {
@@ -74,6 +75,14 @@ function card(item) {
     c.append(el("p", "Early indication "+money(v.provisional_price)+" from "+v.sales_count+
       " comparable sale(s). More evidence needed.", "notice"));
   } else c.append(el("p", "No reliable resale price yet. Review sold evidence.", "notice"));
+  const personal=window.personalResearchAssessment?.(item);
+  if (personal) {
+    c.append(el("p","Personal research estimate "+money(personal.estimate)+" · "+personal.recent+
+      " recent reviewed sale(s)","notice"));
+    if (personal.sufficient) c.append(el("p","Personal estimated net "+money(personal.profit)+
+      " · ROI "+personal.roi.toFixed(1)+"%"+(personal.candidate ? " · Meets targets" : ""),"good"));
+    else c.append(el("small","More matching evidence needed before personal ranking."));
+  }
   const seen = new Date(item.last_seen_at);
   if (!Number.isNaN(seen.getTime())) c.append(el("small", "Last seen "+seen.toLocaleString("en-GB")));
   const detail = el("details");
@@ -114,6 +123,9 @@ function render() {
     (filter==="all" || evidenceLevel(x)===filter || (filter==="verified" && evidenceLevel(x)==="buy")));
   if (sort==="price") rows.sort((a,b)=>(a.purchase_price ?? Infinity)-(b.purchase_price ?? Infinity));
   if (sort==="profit") rows.sort((a,b)=>(b.net_profit ?? -Infinity)-(a.net_profit ?? -Infinity));
+  if (sort==="personal") rows.sort((a,b)=>
+    (window.personalResearchAssessment?.(b)?.sufficient ? window.personalResearchAssessment(b).profit : -Infinity)-
+    (window.personalResearchAssessment?.(a)?.sufficient ? window.personalResearchAssessment(a).profit : -Infinity));
   if (sort==="recent") rows.sort((a,b)=>String(b.last_seen_at).localeCompare(String(a.last_seen_at)));
   $("status").textContent = rows.length+" of "+listings.length+" listings shown.";
   $("cards").replaceChildren(...rows.map(card));
@@ -132,9 +144,13 @@ function renderNotes() {
     stage.addEventListener("change", ()=>{n.stage=stage.value; persist();});
     const profit = el("input"); profit.type="number"; profit.step=".01"; profit.value=n.actual_profit ?? "";
     profit.addEventListener("change", ()=>{n.actual_profit=profit.value; persist();});
+    const expected=el("input"); expected.type="number"; expected.min="0"; expected.step=".01"; expected.value=n.expected_sale ?? "";
+    expected.addEventListener("change",()=>{n.expected_sale=expected.value;persist();renderNotes();});
+    const actual=el("input"); actual.type="number"; actual.min="0"; actual.step=".01"; actual.value=n.actual_sale ?? "";
+    actual.addEventListener("change",()=>{n.actual_sale=actual.value;persist();renderNotes();});
     const note = el("input"); note.value=n.note || ""; note.placeholder="Condition, costs or next action";
     note.addEventListener("change", ()=>{n.note=note.value; persist();});
-    for (const [label, field] of [["Stage",stage],["Actual profit £",profit],["Notes",note]]) {
+    for (const [label, field] of [["Stage",stage],["Expected sale £",expected],["Actual sale £",actual],["Actual profit £",profit],["Notes",note]]) {
       const l=el("label", label); l.append(field); c.append(l);
     }
     const evidence=el("details");
@@ -179,6 +195,12 @@ function renderNotes() {
   }));
   const sold=entries.filter(n=>n.stage==="Sold" && n.actual_profit!=="" && Number.isFinite(Number(n.actual_profit)));
   if (sold.length) $("savedStatus").textContent += " Recorded profit on "+sold.length+" sold item(s) "+money(sold.reduce((s,n)=>s+Number(n.actual_profit),0))+".";
+  const errors=entries.filter(n=>n.stage==="Sold" && Number(n.expected_sale)>0 && Number(n.actual_sale)>0)
+    .map(n=>Number(n.actual_sale)-Number(n.expected_sale)).sort((a,b)=>a-b);
+  if (errors.length) {
+    const mid=Math.floor(errors.length/2), bias=errors.length%2 ? errors[mid] : (errors[mid-1]+errors[mid])/2;
+    $("savedStatus").textContent += " Median actual minus expected sale price "+money(bias)+" across "+errors.length+" item(s).";
+  }
   $("comparison").hidden=entries.length<2;
   $("comparisonRows").replaceChildren(...entries.map(n=>{
     const current=listings.find(x=>keyOf(x)===String(n.listing_id));
@@ -232,6 +254,7 @@ async function refresh() {
     $("eligible").textContent=all.filter(x=>x.eligible).length;
     render();
     renderNotes();
+    document.dispatchEvent(new Event("listingsUpdated"));
   } catch (_) { $("status").textContent="Listings could not be refreshed. Try again shortly."; }
   finally { loading=false; }
 }
@@ -268,6 +291,7 @@ $("importFile").onchange=async e=>{
       if (!Object.prototype.hasOwnProperty.call(notes,key)) notes[key]={listing_id:n.listing_id,title:n.title,
         purchase_price:Number(n.purchase_price)||0,listing_url:listingLink(n.listing_url),stage:String(n.stage||"Watching"),
         actual_profit:String(n.actual_profit??""),note:String(n.note||""),saved_at:String(n.saved_at||""),
+        expected_sale:String(n.expected_sale??""),actual_sale:String(n.actual_sale??""),
         comps:Array.isArray(n.comps) ? n.comps.filter(c=>c && Number(c.price)>0 && typeof c.date==="string")
           .map(c=>({price:Number(c.price),date:c.date,source:String(c.source||"")})) : []};
     }

@@ -10,7 +10,9 @@ from html import escape
 
 from fastapi import FastAPI, Query, Header
 from fastapi.responses import HTMLResponse, FileResponse
+from pydantic import BaseModel, Field
 from pathlib import Path
+from personal_research import personal_assessments
 
 from database import get_connection, initialise_database
 from ebay_scanner import get_scanner_status, run_scanner_forever, focused_mode
@@ -799,6 +801,70 @@ def discovery_page():
 @app.get("/discover.js")
 def discovery_script():
     return FileResponse(Path(__file__).with_name("discover.js"), media_type="text/javascript")
+
+
+@app.get("/research-workflow.js")
+def research_workflow_script():
+    return FileResponse(Path(__file__).with_name("research-workflow.js"), media_type="text/javascript")
+
+
+@app.get("/feature-audit", response_class=HTMLResponse)
+def feature_audit_page():
+    report = Path(__file__).with_name("FEATURE_AUDIT.md").read_text(encoding="utf-8")
+    parts = []
+    for block in report.strip().split("\n\n"):
+        if block.startswith("## "):
+            parts.append("<h2>" + escape(block[3:]) + "</h2>")
+        elif block.startswith("# "):
+            parts.append("<h1>" + escape(block[2:]) + "</h1>")
+        elif re.match(r"\d+\. ", block):
+            lines = block.splitlines()
+            start = int(lines[0].split(".", 1)[0])
+            parts.append(f'<ol start="{start}">' + "".join(
+                "<li>" + escape(line.split(". ", 1)[1]) + "</li>" for line in lines
+            ) + "</ol>")
+        else:
+            parts.append("<p>" + escape(" ".join(block.splitlines()).replace("**", "")) + "</p>")
+    return HTMLResponse("<!doctype html><html lang='en'><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<title>Feature audit</title><style>body{font:16px/1.6 system-ui;background:#0b1220;"
+        "color:#f1f5f9;max-width:850px;margin:auto;padding:24px}a{color:#75e6c4}"
+        "li{padding:3px}h2{margin-top:30px}</style><a href='/'>Back to dashboard</a>"
+        + "".join(parts) + "</html>")
+
+
+class PersonalSale(BaseModel):
+    brand: str = Field(max_length=80)
+    model: str = Field(max_length=120)
+    category: str = Field(max_length=80)
+    condition: str = Field(max_length=80)
+    title: str = Field(max_length=250)
+    sale_price: float = Field(gt=0, le=1000000, allow_inf_nan=False)
+    sold_at: str = Field(max_length=40)
+    evidence_url: str = Field(max_length=1000)
+
+
+class PersonalCosts(BaseModel):
+    fee: float = Field(ge=0, le=100, allow_inf_nan=False)
+    post: float = Field(ge=0, le=100000, allow_inf_nan=False)
+    pack: float = Field(ge=0, le=100000, allow_inf_nan=False)
+    repair: float = Field(ge=0, le=100000, allow_inf_nan=False)
+    returns: float = Field(ge=0, le=100000, allow_inf_nan=False)
+    target: float = Field(ge=0, le=100000, allow_inf_nan=False)
+    roi: float = Field(ge=0, le=100000, allow_inf_nan=False)
+
+
+class PersonalResearchInput(BaseModel):
+    sales: list[PersonalSale] = Field(max_length=1000)
+    costs: PersonalCosts
+
+
+@app.post("/api/personal-assessments")
+def personal_assessments_api(data: PersonalResearchInput):
+    """Calculate personal scenarios without recording them as verified sales."""
+    return {"assessments": personal_assessments(
+        build_opportunities(), [s.model_dump() for s in data.sales], data.costs.model_dump()
+    )}
 
 
 @app.get("/listings", response_class=HTMLResponse)
