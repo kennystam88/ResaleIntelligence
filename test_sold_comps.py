@@ -164,6 +164,11 @@ class SoldCompsImportTests(unittest.TestCase):
         self.assertEqual(result["sales_imported"], 0)
         self.assertEqual(self.connection.execute("SELECT COUNT(*) FROM completed_sales").fetchone()[0], 1)
 
+    def test_screen_display_replacement_is_not_standalone(self):
+        from product_identifier import is_standalone_resale_item
+        self.assertFalse(is_standalone_resale_item("iPhone 14 Plus Soft OLED Display Touch Screen Replacement"))
+        self.assertTrue(is_standalone_resale_item("Apple iPhone 14 Plus 128GB unlocked, screen in excellent condition"))
+
     def test_candidate_selector_excludes_accessory_only_listings(self):
         accessory_id = self.connection.execute(
             "INSERT INTO products (brand,model,category) VALUES (?,?,?)",

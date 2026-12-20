@@ -62,7 +62,17 @@ NON_STANDALONE_TERMS = (
 def is_standalone_resale_item(title):
     """Reject listings that are clearly parts, accessories or packaging."""
     normalized = (title or "").casefold()
-    return not any(term in normalized for term in NON_STANDALONE_TERMS)
+    if any(term in normalized for term in NON_STANDALONE_TERMS):
+        return False
+    # Listings often describe replacement screens with intervening words,
+    # e.g. "OLED display touch screen replacement". Catch these without
+    # rejecting complete phones that merely mention their display.
+    screen_replacement = re.search(
+        r"(?:replacement|replace|for parts|spares).*?(?:screen|display|digitizer|digitiser)"
+        r"|(?:screen|display|digitizer|digitiser).*?(?:replacement|replace|for parts|spares)",
+        normalized,
+    )
+    return screen_replacement is None
 
 
 RISK_TERMS = {
