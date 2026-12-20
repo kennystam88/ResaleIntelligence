@@ -103,6 +103,60 @@ class SoldCompsImportTests(unittest.TestCase):
         self.assertEqual(result["sales_skipped_by_reason"]["non_standalone_sale"], 1)
 
     @patch("sold_comps._request_sales")
+    def test_playstation_accessories_are_rejected_even_when_model_matches(self, request):
+        ps_id = self.connection.execute(
+            "INSERT INTO products (brand,model,category) VALUES (?,?,?)",
+            ("Sony", "PlayStation 5", "Games Consoles"),
+        ).lastrowid
+        self.connection.commit()
+        payload = self.payload()
+        payload["items"] = [
+            {"item_id":"ps-controller","title":"Sony DualSense Wireless Controller for PlayStation 5",
+             "sold_price":{"value":49.99,"currency":"GBP"},"shipping":{"value":0,"currency":"GBP"},
+             "sold_at":"2026-12-10","condition":"Used","url":"https://www.ebay.co.uk/itm/ps-controller",
+             "flags":[],"best_offer_accepted":False,"best_offer_price_known":True},
+            {"item_id":"ps-game","title":"Funko Fusion Sony PlayStation 5",
+             "sold_price":{"value":19.99,"currency":"GBP"},"shipping":{"value":0,"currency":"GBP"},
+             "sold_at":"2026-12-10","condition":"Used","url":"https://www.ebay.co.uk/itm/ps-game",
+             "flags":[],"best_offer_accepted":False,"best_offer_price_known":True},
+            {"item_id":"ps-console","title":"Sony PlayStation 5 PS5 Console 1TB",
+             "sold_price":{"value":399.99,"currency":"GBP"},"shipping":{"value":0,"currency":"GBP"},
+             "sold_at":"2026-12-10","condition":"Used","url":"https://www.ebay.co.uk/itm/ps-console",
+             "flags":[],"best_offer_accepted":False,"best_offer_price_known":True},
+        ]
+        request.return_value = payload
+        result = sync_product_sales(ps_id, 5, "test-admin-token")
+        self.assertEqual(result["sales_imported"], 1)
+        self.assertEqual(result["sales_skipped_by_reason"]["not_primary_product"], 2)
+
+    @patch("sold_comps._request_sales")
+    def test_dyson_accessories_are_rejected_but_complete_vacuum_is_imported(self, request):
+        dyson_id = self.connection.execute(
+            "INSERT INTO products (brand,model,category) VALUES (?,?,?)",
+            ("Dyson", "Dyson V7", "Home Appliances"),
+        ).lastrowid
+        self.connection.commit()
+        payload = self.payload()
+        payload["items"] = [
+            {"item_id":"dyson-head","title":"Brush Head for Dyson V7 V8 V10 Motorhead Tool",
+             "sold_price":{"value":25.0,"currency":"GBP"},"shipping":{"value":0,"currency":"GBP"},
+             "sold_at":"2026-12-10","condition":"Used","url":"https://www.ebay.co.uk/itm/dyson-head",
+             "flags":[],"best_offer_accepted":False,"best_offer_price_known":True},
+            {"item_id":"dyson-filter","title":"Filter Kit For Dyson V7 V8 Animal",
+             "sold_price":{"value":12.0,"currency":"GBP"},"shipping":{"value":0,"currency":"GBP"},
+             "sold_at":"2026-12-10","condition":"Used","url":"https://www.ebay.co.uk/itm/dyson-filter",
+             "flags":[],"best_offer_accepted":False,"best_offer_price_known":True},
+            {"item_id":"dyson-vac","title":"Dyson V7 Animal Cordless Vacuum Cleaner",
+             "sold_price":{"value":89.0,"currency":"GBP"},"shipping":{"value":0,"currency":"GBP"},
+             "sold_at":"2026-12-10","condition":"Used","url":"https://www.ebay.co.uk/itm/dyson-vac",
+             "flags":[],"best_offer_accepted":False,"best_offer_price_known":True},
+        ]
+        request.return_value = payload
+        result = sync_product_sales(dyson_id, 5, "test-admin-token")
+        self.assertEqual(result["sales_imported"], 1)
+        self.assertEqual(result["sales_skipped_by_reason"]["not_primary_product"], 2)
+
+    @patch("sold_comps._request_sales")
     def test_duplicate_sale_is_not_inserted_twice(self, request):
         request.return_value = self.payload()
         sync_product_sales(self.product_id, 10, "test-admin-token")

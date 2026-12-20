@@ -126,6 +126,75 @@ class MarketValuationTests(unittest.TestCase):
         self.assertEqual(result["sales_count"],3)
         self.assertEqual(result["mismatched_sales_excluded"],1)
 
+    def test_playstation_controller_and_game_are_excluded_from_console_valuation(self):
+        self.connection.execute(
+            "UPDATE products SET brand='Sony', model='PlayStation 5', category='Games Consoles' WHERE id=?",
+            (self.product_id,),
+        )
+        now = datetime.now(timezone.utc).isoformat()
+        for i, title in enumerate([
+            "Sony PlayStation 5 PS5 Console 1TB",
+            "Sony PlayStation 5 PS5 Console Disc Edition",
+            "Sony PlayStation 5 PS5 Console Bundle",
+        ]):
+            self.connection.execute(
+                """INSERT INTO completed_sales
+                (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+                VALUES (?,?,?,?,?,?,?,?)""",
+                (self.product_id, "eBay", title, 300 + i * 10, "Used", now, "Synthetic", 1),
+            )
+        for title, price in (
+            ("Sony DualSense Wireless Controller for PlayStation 5", 49),
+            ("Funko Fusion Sony PlayStation 5", 15),
+        ):
+            self.connection.execute(
+                """INSERT INTO completed_sales
+                (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+                VALUES (?,?,?,?,?,?,?,?)""",
+                (self.product_id, "eBay", title, price, "Used", now, "Synthetic", 1),
+            )
+        self.connection.commit()
+        result = get_market_valuation(self.product_id, "Used")
+        self.assertTrue(result["valuation_available"])
+        self.assertEqual(result["sales_count"], 3)
+        self.assertEqual(result["median_price"], 310)
+        self.assertEqual(result["mismatched_sales_excluded"], 2)
+
+    def test_dyson_brush_head_and_filter_are_excluded_from_vacuum_valuation(self):
+        self.connection.execute(
+            "UPDATE products SET brand='Dyson', model='Dyson V7', category='Home Appliances' WHERE id=?",
+            (self.product_id,),
+        )
+        now = datetime.now(timezone.utc).isoformat()
+        for i, title in enumerate([
+            "Dyson V7 Animal Cordless Vacuum Cleaner",
+            "Dyson V7 Motorhead Cordless Vacuum Cleaner",
+            "Dyson V7 Absolute Cordless Vacuum Cleaner",
+        ]):
+            self.connection.execute(
+                """INSERT INTO completed_sales
+                (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+                VALUES (?,?,?,?,?,?,?,?)""",
+                (self.product_id, "eBay", title, 80 + i * 5, "Used", now, "Synthetic", 1),
+            )
+        for title, price in (
+            ("Brush Head for Dyson V7 V8 V10 Motorhead Tool", 25),
+            ("Filter Kit For Dyson V7 V8 Animal", 12),
+            ("Genuine Dyson V7 V8 SV25 Vacuum Rubbish Bin Lid Bucket Part", 10),
+        ):
+            self.connection.execute(
+                """INSERT INTO completed_sales
+                (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+                VALUES (?,?,?,?,?,?,?,?)""",
+                (self.product_id, "eBay", title, price, "Used", now, "Synthetic", 1),
+            )
+        self.connection.commit()
+        result = get_market_valuation(self.product_id, "Used")
+        self.assertTrue(result["valuation_available"])
+        self.assertEqual(result["sales_count"], 3)
+        self.assertEqual(result["median_price"], 85)
+        self.assertEqual(result["mismatched_sales_excluded"], 3)
+
     def test_different_model_variant_is_excluded(self):
         self.add_sales([60,70,80])
         self.connection.execute("""INSERT INTO completed_sales

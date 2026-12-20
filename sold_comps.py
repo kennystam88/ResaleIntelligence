@@ -18,7 +18,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 
 from database import get_connection
 from product_matching import title_matches_product
-from product_identifier import is_standalone_resale_item
+from product_identifier import is_standalone_resale_item, is_primary_product_sale
 
 router = APIRouter(prefix="/api/admin/sold-comps", tags=["Sold-comparable data"])
 BASE_URL = "https://www.soldcomps.io/v1/sold"
@@ -138,6 +138,8 @@ def sync_product_sales(
                 reason = "provider_flagged_sale"
             elif not is_standalone_resale_item(title):
                 reason = "non_standalone_sale"
+            elif not is_primary_product_sale(title, product["category"], brand, model):
+                reason = "not_primary_product"
             elif not title_matches_product(title, brand, model):
                 reason = "product_model_mismatch"
             elif not title or not sale_id or not condition:

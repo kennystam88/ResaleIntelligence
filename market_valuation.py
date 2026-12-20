@@ -4,7 +4,7 @@ from statistics import median
 
 from database import get_connection
 from product_matching import title_matches_product, extract_storage_capacity, has_storage_capacity
-from product_identifier import is_standalone_resale_item
+from product_identifier import is_standalone_resale_item, is_primary_product_sale
 
 MINIMUM_SALES = 3
 
@@ -68,6 +68,7 @@ def _calculate_valuation(product_id, product, sales, target_condition=None, targ
     for sale in sales:
         if (
             is_standalone_resale_item(sale["title"])
+            and is_primary_product_sale(sale["title"], product["category"], brand, model)
             and title_matches_product(sale["title"], brand, model)
         ):
             matched_sales.append(sale)

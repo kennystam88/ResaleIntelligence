@@ -102,3 +102,41 @@ def assess_condition(condition="", title=""):
     level = "High" if severe else ("Medium" if flags else "Low")
     return {"risk_level": level, "risk_flags": list(dict.fromkeys(flags)),
             "condition_assessment": "Seller-described condition only; physical testing is still required."}
+
+
+
+def is_primary_product_sale(title, category, brand=None, model=None):
+    """Reject category-level accessories that merely mention the target model.
+
+    Deliberately conservative: false negatives are preferable to valuing an
+    accessory as the complete product.
+    """
+    text = (title or "").casefold()
+    category_key = (category or "").casefold()
+    if not is_standalone_resale_item(title):
+        return False
+
+    if category_key == "games consoles":
+        accessory_terms = (
+            "controller", "game only", "video game", "headset", "gaming headset",
+            "charging dock", "charging station", "console stand", "console skin",
+            "replacement shell", "faceplate", "remote control", "camera for",
+            "controller charger", "thumb grips",
+        )
+        if any(term in text for term in accessory_terms):
+            return False
+        return bool(re.search(r"\b(console|games console|gaming system|console bundle)\b", text))
+
+    if category_key == "home appliances" and (brand or "").casefold() == "dyson":
+        accessory_terms = (
+            "brush head", "motor head", "motorhead tool", "filter kit",
+            "replacement filter", "bin lid", "dust bin lid", "hose",
+            "wand", "extension tube", "crevice tool", "floor tool",
+            "upholstery tool", "attachment", "accessory", "spare part",
+            "replacement part", "battery only",
+        )
+        if any(term in text for term in accessory_terms):
+            return False
+        return bool(re.search(r"\b(vacuum|cleaner)\b", text))
+
+    return True
