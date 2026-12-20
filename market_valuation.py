@@ -74,6 +74,15 @@ def _calculate_valuation(product_id, product, sales, target_condition=None, targ
     capacity_sensitive = category in {
         "phones and tablets", "computers", "computer components"
     }
+    if capacity_sensitive and target_capacity_gb == -1:
+        return {
+            "product_id": product_id,
+            "valuation_available": False,
+            "sales_count": 0,
+            "mismatched_sales_excluded": mismatched_sales,
+            "reason": "Target listing contains multiple capacity values; exact storage specification cannot be determined."
+        }
+
     if capacity_sensitive:
         sale_capacities = [
             extract_storage_capacity(sale["title"])
