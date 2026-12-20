@@ -94,6 +94,19 @@ class MarketValuationTests(unittest.TestCase):
         self.assertFalse(result["valuation_available"])
         self.assertIn("Storage capacity is not explicit", result["reason"])
 
+    def test_accessory_sales_are_excluded_from_valuation(self):
+        self.add_sales([60,70,80])
+        self.connection.execute("""INSERT INTO completed_sales
+            (product_id,marketplace,title,sale_price,condition,sold_at,data_source,verified)
+            VALUES (?,?,?,?,?,?,?,?)""",
+            (self.product_id,"eBay","TEST Temporary phone case",999,"Used",
+             datetime.now(timezone.utc).isoformat(),"Synthetic",1))
+        self.connection.commit()
+        result = get_market_valuation(self.product_id,"Used")
+        self.assertTrue(result["valuation_available"])
+        self.assertEqual(result["sales_count"],3)
+        self.assertEqual(result["mismatched_sales_excluded"],1)
+
     def test_different_model_variant_is_excluded(self):
         self.add_sales([60,70,80])
         self.connection.execute("""INSERT INTO completed_sales
