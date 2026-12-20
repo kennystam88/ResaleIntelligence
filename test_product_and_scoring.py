@@ -1,5 +1,7 @@
 import unittest
+import sqlite3
 from product_identifier import identify_product, assess_condition
+from ebay_scanner import _get_or_create_product
 from opportunity_scoring import score_opportunity
 from ebay_scanner import _canonical_ebay_url
 
@@ -45,6 +47,15 @@ class ProductAndScoringTests(unittest.TestCase):
     def test_magsafe_case_is_not_misidentified_as_a_complete_phone(self):
         result = identify_product("GENUINE APPLE IPHONE 14 / 14 PRO / 14 PRO MAX SILICONE MAGSAFE CASE")
         self.assertFalse(result["is_resale_item"])
+
+    def test_accessory_is_not_attached_to_complete_phone_product(self):
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute("CREATE TABLE products (id INTEGER PRIMARY KEY, brand TEXT, model TEXT, category TEXT, description TEXT)")
+        identity = identify_product("GENUINE APPLE IPHONE 14 / 14 PRO / 14 PRO MAX SILICONE MAGSAFE CASE")
+        self.assertIsNone(_get_or_create_product(connection, identity))
+        self.assertEqual(connection.execute("SELECT COUNT(*) FROM products").fetchone()[0], 0)
+        connection.close()
 
     def test_complete_phone_remains_a_resale_product(self):
         result = identify_product("Apple iPhone 14 128GB Unlocked Smartphone")
