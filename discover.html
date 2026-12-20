@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resale Intelligence</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#142033;--line:#34445c;--text:#f1f5f9;--muted:#b8c7db;--accent:#75e6c4;--warn:#fbd58b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main,header>div,nav{max-width:1180px;margin:auto;padding:20px}header{background:#101b2d;border-bottom:1px solid var(--line)}
+h1,h2,h3,p{margin:0 0 10px}h1{font-size:clamp(26px,4vw,42px);letter-spacing:-.04em}h2{font-size:24px}
+a{color:var(--accent);text-underline-offset:3px}button,input,select{font:inherit;border:1px solid var(--line);border-radius:9px;padding:9px 12px;background:#101a2a;color:var(--text)}
+button{cursor:pointer}button:hover,a:hover{color:white}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+nav,.filters,.actions,.stats{display:flex;gap:10px;flex-wrap:wrap;align-items:center}nav{padding-top:10px;padding-bottom:10px}
+.muted,small{color:var(--muted)}.stats{margin:18px 0;align-items:stretch}.stat,.card,.panel{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:16px}
+.stat{flex:1;min-width:145px}.stat strong{display:block;font-size:27px;color:var(--accent)}.filters{margin:16px 0}.filters input{flex:1;min-width:180px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:14px}.card{display:flex;flex-direction:column;gap:8px;min-width:0}
+.card h3{font-size:18px;overflow-wrap:anywhere}.price{font-size:25px;font-weight:700}.badge{width:fit-content;border:1px solid var(--line);border-radius:20px;padding:2px 10px;font-size:13px;color:var(--warn)}
+.good{color:var(--accent)}.actions{margin-top:auto}.panel{margin:16px 0}.hidden,[hidden]{display:none!important}label{display:grid;gap:4px;font-size:14px;color:var(--muted)}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}.result{margin-top:12px;color:var(--accent);font-weight:600}
+details{border-top:1px solid var(--line);padding-top:8px}summary{cursor:pointer;color:var(--accent)}.notice{color:var(--warn)}footer{padding:24px 0;color:var(--muted)}
+</style>
+<script src="/discover.js" defer></script>
+</head>
+<body>
+<header><div><small>UK resale workspace</small><h1>Resale Intelligence</h1>
+<p class="muted">Find promising listings, check the evidence and track your results.</p></div></header>
+<nav aria-label="Workspace navigation">
+<button id="discoverTab">Discover</button><button id="savedTab">Saved &amp; results</button>
+<a href="/listings">Full dashboard</a><a href="/evidence">Sold research</a><a href="/research">Category research</a><a href="/workspace">Existing workspace</a>
+</nav>
+<main>
+<div class="stats" aria-label="Current overview">
+<div class="stat"><strong id="total">—</strong>Listings screened</div>
+<div class="stat"><strong id="verified">—</strong>With valuation</div>
+<div class="stat"><strong id="eligible">—</strong>Buy candidates</div>
+<div class="stat"><strong id="savedCount">0</strong>Saved on this device</div>
+</div>
+<section id="discover">
+<h2>Discover listings</h2>
+<p class="muted">A listing was observed in search results. Check the seller’s page before buying. Asking prices alone do not establish resale value.</p>
+<p class="muted" id="scanInfo">Checking scan schedule…</p>
+<div class="filters">
+<input id="search" placeholder="Search title, brand or model" aria-label="Search listings">
+<select id="category" aria-label="Category"><option value="">All categories</option></select>
+<select id="evidence" aria-label="Evidence filter"><option value="all">All evidence levels</option><option value="buy">Buy candidates</option><option value="verified">Verified valuation</option><option value="early">Early estimate</option><option value="unknown">No valuation</option></select>
+<select id="sort" aria-label="Sort listings"><option value="rank">Recommended order</option><option value="price">Lowest price</option><option value="profit">Highest estimated profit</option><option value="recent">Recently seen</option></select>
+<button id="refresh">Refresh</button>
+</div>
+<p id="status" role="status" class="muted">Loading listings…</p>
+<div class="grid" id="cards"></div>
+</section>
+<section id="saved" hidden>
+<h2>Saved &amp; results</h2>
+<p class="muted">These notes stay in this browser on this device. Export a copy to keep them or move them to another laptop.</p>
+<div class="actions"><button id="export">Export notes</button><button id="import">Import notes</button><input id="importFile" type="file" accept=".json,application/json" hidden></div>
+<p id="savedStatus" role="status"></p><div class="grid" id="savedCards"></div>
+<div id="comparison" class="panel" hidden><h3>Saved comparison</h3><div id="comparisonRows"></div></div>
+</section>
+<section class="panel">
+<h2>Profit calculator</h2>
+<p class="muted">Use your own expected selling price and actual costs. This calculation is a scenario, not a verified valuation.</p>
+<div class="fields" id="calcFields">
+<label>Buy price £<input id="buy" type="number" min="0" step=".01" value="50"></label>
+<label>Expected sale £<input id="sell" type="number" min="0" step=".01" value="80"></label>
+<label>Fees %<input id="fee" type="number" min="0" max="100" step=".1" value="13.5"></label>
+<label>Postage £<input id="post" type="number" min="0" step=".01" value="4.5"></label>
+<label>Packaging £<input id="pack" type="number" min="0" step=".01" value=".5"></label>
+<label>Repairs £<input id="repair" type="number" min="0" step=".01" value="0"></label>
+<label>Returns allowance £<input id="returns" type="number" min="0" step=".01" value="0"></label>
+<label>Target profit £<input id="target" type="number" min="0" step=".01" value="10"></label>
+<label>Target ROI %<input id="roi" type="number" min="0" step=".1" value="20"></label>
+</div><p class="result" id="calcResult" aria-live="polite"></p>
+</section>
+<section class="panel">
+<h2>Price reminders</h2>
+<p class="muted">Optional browser reminders for saved listings when this page is open and refreshed. They do not run with the page closed.</p>
+<button id="notify">Enable browser reminders</button><span id="notifyStatus" class="muted"></span>
+</section>
+<footer>Estimates depend on comparable sales and seller-described condition. Verify costs and availability independently.</footer>
+</main>
+</body>
+</html>

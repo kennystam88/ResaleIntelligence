@@ -186,6 +186,8 @@ def _calculate_valuation(product_id, product, sales, target_condition=None, targ
             "sales_count": sales_count,
             "outliers_removed": outliers_removed,
             "mismatched_sales_excluded": mismatched_sales,
+            "provisional_price": round(median(record["price"] for record in filtered), 2) if filtered else None,
+            "provisional_adjusted_matches": sum(not record["exact"] for record in filtered),
             "reason": "Insufficient comparable sales. Minimum required: 3."
         }
 

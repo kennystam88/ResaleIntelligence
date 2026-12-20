@@ -66,6 +66,18 @@ def is_standalone_resale_item(title):
     normalized = (title or "").casefold()
     if any(term in normalized for term in NON_STANDALONE_TERMS):
         return False
+    # Compatibility titles often name the complete product after the part.
+    if re.search(r"^\s*(?:replacement\s+)?(?:for|fits|compatible with)\s+", normalized):
+        return False
+    if re.search(
+        r"\b(?:stator|armature|rotor|gearbox|carbon brushes|side grip|"
+        r"side handle|angle grinder guard|grinding guard|plastic housing|"
+        r"housing set|motor assembly|motor unit|rotor assembly|"
+        r"lens (?:protection |protective |uv )?filter|"
+        r"(?:uv|protective|protection) (?:lens )?filter|"
+        r"lens manual|instruction manual|user manual)\b", normalized
+    ):
+        return False
     # Listings often describe replacement screens with intervening words,
     # e.g. "OLED display touch screen replacement". Catch these without
     # rejecting complete phones that merely mention their display.

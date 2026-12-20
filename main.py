@@ -529,7 +529,8 @@ def build_opportunities(screening=None):
                     "valuation_available", "median_price", "sales_count",
                     "recent_sales_count", "exact_matches", "adjusted_matches",
                     "confidence_score", "freshness", "reason", "storage_capacity_gb",
-                    "mismatched_sales_excluded", "outliers_removed", "minimum_price", "maximum_price"
+                    "mismatched_sales_excluded", "outliers_removed", "minimum_price", "maximum_price",
+                    "provisional_price", "provisional_adjusted_matches"
                 )
                 if key in valuation
             },
@@ -774,7 +775,33 @@ def opportunities_api(
     }
 
 
+@app.get("/api/listing-price-history/{listing_id}")
+def listing_price_history(listing_id: int):
+    """Observed eBay asking prices, newest first. These are not sold prices."""
+    with closing(get_connection()) as connection:
+        rows = connection.execute(
+            """SELECT h.price, h.observed_at FROM listing_price_history h
+               JOIN listings l ON l.id = h.listing_id
+               WHERE h.listing_id = ? AND l.marketplace = 'eBay UK'
+                 AND COALESCE(l.is_demo, 0) = 0
+               ORDER BY h.observed_at DESC, h.id DESC LIMIT 50""",
+            (listing_id,),
+        ).fetchall()
+    return {"history": [{"price": row["price"], "observed_at": row["observed_at"]} for row in rows]}
+
+
 @app.get("/", response_class=HTMLResponse)
+@app.get("/discover", response_class=HTMLResponse)
+def discovery_page():
+    return FileResponse(Path(__file__).with_name("discover.html"), media_type="text/html")
+
+
+@app.get("/discover.js")
+def discovery_script():
+    return FileResponse(Path(__file__).with_name("discover.js"), media_type="text/javascript")
+
+
+@app.get("/listings", response_class=HTMLResponse)
 def dashboard(view: str = "all"):
 
     screening = {}
