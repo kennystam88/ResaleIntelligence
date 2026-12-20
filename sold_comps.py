@@ -196,26 +196,45 @@ def sync_product_sales(
 
 
 def _select_candidate_products(connection, limit):
-    """Choose popular active products that do not yet have verified sold data."""
-    return connection.execute(
+    """Choose products with real complete-item listings, not accessory-only traffic."""
+    rows = connection.execute(
         """
-        SELECT p.id, p.brand, p.model, p.category, COUNT(DISTINCT l.id) AS active_listings
+        SELECT p.id, p.brand, p.model, p.category, l.title
         FROM products p
         JOIN listings l ON l.product_id=p.id
         WHERE p.brand IS NOT NULL
           AND p.model IS NOT NULL
           AND length(trim(p.model)) >= 2
           AND l.listing_status='active'
+          AND COALESCE(l.is_demo, 0)=0
           AND NOT EXISTS (
               SELECT 1 FROM completed_sales cs
               WHERE cs.product_id=p.id AND cs.verified=1
           )
-        GROUP BY p.id, p.brand, p.model, p.category
-        ORDER BY active_listings DESC, p.id
-        LIMIT ?
-        """,
-        (limit,),
+        ORDER BY p.id
+        """
     ).fetchall()
+
+    candidates = {}
+    for row in rows:
+        brand, model, category = row["brand"], row["model"], row["category"]
+        title = row["title"] or ""
+        if not is_standalone_resale_item(title):
+            continue
+        if not is_primary_product_sale(title, category, brand, model):
+            continue
+        product_id = int(row["id"])
+        if product_id not in candidates:
+            candidates[product_id] = {
+                "id": product_id, "brand": brand, "model": model,
+                "category": category, "active_listings": 0,
+            }
+        candidates[product_id]["active_listings"] += 1
+
+    return sorted(
+        candidates.values(),
+        key=lambda item: (-item["active_listings"], item["id"])
+    )[:limit]
 
 
 @router.post("/batch/sync-candidates")
