@@ -20,7 +20,7 @@ CATEGORY_RULES = [
 ]
 
 BRANDS = (
-    "Acer", "AMD", "Apple", "Asus", "Bosch", "Canon", "Corsair", "Crucial", "DeWalt", "Dell", "Dyson", "Festool", "Garmin", "Gigabyte", "Google", "HP", "Intel", "JBL", "KitchenAid", "Kingston", "LEGO", "Lenovo", "Logitech", "Makita", "Microsoft", "Milwaukee", "MSI", "Nikon", "Nvidia", "Razer", "Samsung", "Seagate", "Sony", "Stanley", "Stihl", "Western Digital", "WD", "Xiaomi", "Yamaha",
+    "Acer", "AMD", "Apple", "Asus", "Bosch", "Canon", "Corsair", "Crucial", "DeWalt", "Dell", "Dyson", "Festool", "Garmin", "Gigabyte", "Google", "HP", "Intel", "JBL", "KitchenAid", "Kingston", "LEGO", "Lenovo", "Logitech", "Makita", "Microsoft", "Milwaukee", "MSI", "Nikon", "Nintendo", "Nvidia", "Razer", "Samsung", "Seagate", "Sony", "Stanley", "Stihl", "Western Digital", "WD", "Xiaomi", "Yamaha",
 )
 MODEL_PATTERNS = (
     re.compile(r"\bGalaxy\s+S\d{2,3}(?:\s+(?:Ultra|Plus|FE))?\b", re.I),
@@ -168,6 +168,14 @@ def is_primary_product_sale(title, category, brand=None, model=None):
             "replacement part", "battery only",
         )
         if any(term in text for term in accessory_terms):
+            return False
+        # Sellers often name the vacuum in a part title to describe compatibility.
+        if re.search(r"\b(?:power pack|main body|motor assembly|"
+                     r"motor unit|cyclone assembly|bin assembly|charger|replacement motor)\b", text):
+            return False
+        if re.search(r"\b(?:battery|batteries)\b", text) and not re.search(
+            r"\b(?:with|including|incl\.?|and)\s+(?:a\s+)?(?:battery|batteries)\b", text
+        ):
             return False
         return bool(re.search(r"\b(vacuum|cleaner)\b", text))
 

@@ -16,6 +16,7 @@ from database import get_connection
 from product_identifier import identify_product
 from listing_freshness import FRESHNESS_HOURS
 from workspace_data import saved_rules, load_workspace
+from focused_search import FOCUSED_TERMS, focused_candidate, focused_search_enabled
 
 # Load local .env for direct scanner use; hosted environments use service env vars.
 load_dotenv()
@@ -29,14 +30,18 @@ _STATUS = {"configured": False, "last_started": None, "last_finished": None,
 _TOKEN = None
 _TOKEN_EXPIRES_AT = 0
 
-# Broad starting coverage. Tune these through EBAY_SEARCH_TERMS in .env.
-DEFAULT_SEARCH_TERMS = [
-    "cordless drill", "impact driver", "angle grinder", "power tool", "LEGO Technic",
-    "PlayStation 5 console", "Nintendo Switch console", "mirrorless camera", "camera lens",
-    "coffee machine", "Dyson vacuum", "pressure washer", "lawn mower",
-    "mountain bike components", "guitar effects pedal", "graphics card",
-    "NVMe SSD", "DDR4 RAM", "gaming mini PC", "iPhone",
-]
+DEFAULT_SEARCH_TERMS = FOCUSED_TERMS
+
+
+def focused_mode():
+    if not focused_search_enabled():
+        return False
+    workspace = load_workspace()["workspace"]
+    # Explicit workspace searches and category choices remain available.
+    return not workspace.get("rules", {}).get("categories") and not any(
+        s.get("enabled", True) for s in workspace.get("searches", [])) and not (
+        workspace.get("lab_settings", {}).get("misspelling_searches") or
+        workspace.get("lab_settings", {}).get("clearance_searches"))
 
 
 def scanner_settings():
@@ -203,6 +208,7 @@ def _get_or_create_product(connection, identity):
 
 
 def scan_once():
+    focus = focused_mode()
     # Revisit older discoveries after identification rules improve.
     with closing(get_connection()) as connection:
         pending = connection.execute("""SELECT id, title, condition FROM listings
@@ -277,6 +283,8 @@ def scan_once():
                             (title, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label, seller_label, listing_created, existing["id"]))
                     continue
                 identity = identify_product(title, condition)
+                if focus and not focused_candidate(title, identity, condition):
+                    continue
                 product_id = _get_or_create_product(connection, identity)
                 if existing:
                     # Refresh product association as well as price/title. A

@@ -13,7 +13,8 @@ from fastapi.responses import HTMLResponse, FileResponse
 from pathlib import Path
 
 from database import get_connection, initialise_database
-from ebay_scanner import get_scanner_status, run_scanner_forever
+from ebay_scanner import get_scanner_status, run_scanner_forever, focused_mode
+from focused_search import focused_candidate
 from ebay_notifications import router as ebay_notifications_router
 from sales_data import router as sales_data_router, _authorise
 from sold_comps import router as sold_comps_router
@@ -387,6 +388,8 @@ def build_opportunities(screening=None):
     # obvious accessories and components from the opportunity shortlist.
     screened = []
     excluded = 0
+    outside_focus = 0
+    focus = focused_mode()
     for item in listings:
         identity = identify_product(item["title"], item["condition"])
         if item["manual_details"] and title_matches_product(item["title"], item["brand"], item["model"]):
@@ -400,9 +403,14 @@ def build_opportunities(screening=None):
         if not item["is_demo"] and not primary:
             excluded += 1
             continue
+        if (focus and not item["is_demo"] and item["marketplace"] == "eBay UK"
+                and not focused_candidate(item["title"], identity, item["condition"])):
+            outside_focus += 1
+            continue
         screened.append((item, identity))
     if screening is not None:
         screening["excluded"] = excluded
+        screening["outside_focus"] = outside_focus
         screening["discovered"] = len(listings)
     listings = [item for item, identity in screened]
 
@@ -940,6 +948,7 @@ Sold-price evidence is separate from active asking prices; do not treat an askin
 <p class="sub">Email alerts · {"Enabled" if email_status["enabled"] and email_status["configured"] else "Not active"}
 · <a href="/api/email-alerts/status">Email status</a></p>
 <p class="sub">{screening.get('excluded', 0)} accessory or component listings excluded from the shortlist.</p>
+<p class="sub">{screening.get('outside_focus', 0)} listings outside the focused model and condition criteria excluded.</p>
 <nav aria-label="Opportunity filters">
 <a href="/?view=all">All</a> · <a href="/?view=buy">BUY</a> ·
 <a href="/?view=review">Review</a> · <a href="/?view=identified">Identified models</a> ·

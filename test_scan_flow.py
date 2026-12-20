@@ -18,6 +18,10 @@ class ScanFlowTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.environment = patch.dict(os.environ, {"DATABASE_URL": ""})
         self.environment.start()
+        self.focus_scanner = patch.object(ebay_scanner, "focused_mode", return_value=False)
+        self.focus_main = patch.object(main, "focused_mode", return_value=False)
+        self.focus_scanner.start()
+        self.focus_main.start()
         self.path = patch.object(database, "DATABASE_PATH", Path(self.directory.name) / "test.db")
         self.path.start()
         database.initialise_database()
@@ -30,6 +34,8 @@ class ScanFlowTests(unittest.TestCase):
         self.token.start()
 
     def tearDown(self):
+        self.focus_main.stop()
+        self.focus_scanner.stop()
         self.token.stop()
         self.settings.stop()
         self.path.stop()
@@ -75,7 +81,7 @@ class ScanFlowTests(unittest.TestCase):
             self.assertEqual(ebay_scanner.scan_once(), 2)
         screening = {}
         rows = main.build_opportunities(screening)
-        self.assertEqual(screening, {"excluded": 1, "discovered": 2})
+        self.assertEqual(screening, {"excluded": 1, "outside_focus": 0, "discovered": 2})
         self.assertEqual(len(rows), 1)
         self.assertIn("DeWalt", rows[0]["item"]["title"])
         self.assertIn("1 accessory or component listings excluded", main.dashboard("identified").body.decode())

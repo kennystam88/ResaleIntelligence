@@ -5,6 +5,19 @@ from evidence_queue import build_identification_queue
 
 
 class IdentificationResearchTests(unittest.TestCase):
+    def test_dyson_parts_are_not_complete_vacuums(self):
+        for title in (
+            "Genuine Dyson V7 Battery Animal Motorhead Fluffy Extra SV11 Absolute Vacuum",
+            "Genuine Dyson V8 Battery Power Pack 21.6V Cordless SV10 Handheld Vacuum Cleaner",
+            "Dyson V6 SV03 Cordless Vacuum Cleaner Main Body Motor Cyclone Bin Tested Working",
+        ):
+            with self.subTest(title=title):
+                self.assertFalse(identify_product(title)["is_resale_item"])
+
+    def test_complete_dyson_vacuum_remains_eligible_for_research(self):
+        self.assertTrue(identify_product("Genuine Dyson V10 SV12 Cordless Vacuum Cyclone")["is_resale_item"])
+        self.assertTrue(identify_product("Dyson V7 Cordless Vacuum with battery")["is_resale_item"])
+
     def test_iphone_letter_models_and_implicit_brand(self):
         result = identify_product("iPhone XR 64GB unlocked")
         self.assertEqual((result["brand"], result["model"]), ("Apple", "iPhone XR"))
