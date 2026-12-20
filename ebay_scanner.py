@@ -3,6 +3,7 @@ import base64
 import json
 import logging
 import os
+import re
 import time
 from dotenv import load_dotenv
 from contextlib import closing
