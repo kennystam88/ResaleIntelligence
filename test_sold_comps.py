@@ -81,6 +81,27 @@ class SoldCompsImportTests(unittest.TestCase):
         self.assertEqual(row["condition"], "Used")
 
     @patch("sold_comps._request_sales")
+    def test_non_standalone_sale_is_not_imported(self, request):
+        apple_id = self.connection.execute(
+            "INSERT INTO products (brand,model,category) VALUES (?,?,?)",
+            ("Apple", "iPhone 14", "Phones and Tablets"),
+        ).lastrowid
+        payload = self.payload()
+        payload["count"] = 1
+        payload["items"] = [{
+            "item_id": "333", "title": "Apple iPhone 14 Empty Box",
+            "sold_price": {"value": 35.0, "currency": "GBP"},
+            "shipping": {"value": 0, "currency": "GBP"},
+            "sold_at": "2026-12-10", "condition": "Used",
+            "url": "https://www.ebay.co.uk/itm/333", "flags": [],
+            "best_offer_accepted": False, "best_offer_price_known": True,
+        }]
+        request.return_value = payload
+        result = sync_product_sales(apple_id, 5, "test-admin-token")
+        self.assertEqual(result["sales_imported"], 0)
+        self.assertEqual(result["sales_skipped_by_reason"]["non_standalone_sale"], 1)
+
+    @patch("sold_comps._request_sales")
     def test_duplicate_sale_is_not_inserted_twice(self, request):
         request.return_value = self.payload()
         sync_product_sales(self.product_id, 10, "test-admin-token")
