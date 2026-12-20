@@ -113,14 +113,22 @@ def _get_or_create_product(connection, identity):
         return None
 
     if brand and model:
-        existing = connection.execute(
+        # Match formatting variants without merging distinct model families.
+        # E.g. legacy "PlayStation5" and current "PlayStation 5" represent
+        # the same model, but "iPhone 14 Pro" remains distinct from "iPhone 14".
+        normalise_model = lambda value: re.sub(r"[^a-z0-9]", "", str(value or "").casefold())
+        candidates = connection.execute(
             """
-            SELECT id FROM products
-            WHERE lower(brand)=lower(?) AND lower(model)=lower(?)
-            ORDER BY id LIMIT 1
+            SELECT id, model FROM products
+            WHERE lower(brand)=lower(?)
+            ORDER BY id
             """,
-            (brand, model)
-        ).fetchone()
+            (brand,)
+        ).fetchall()
+        existing = next(
+            (row for row in candidates if normalise_model(row["model"]) == normalise_model(model)),
+            None,
+        )
         if existing:
             if category and category != "Other / Unclassified":
                 connection.execute(

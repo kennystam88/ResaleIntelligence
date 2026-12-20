@@ -58,6 +58,19 @@ class ProductAndScoringTests(unittest.TestCase):
         result = identify_product("GENUINE APPLE IPHONE 14 / 14 PRO / 14 PRO MAX SILICONE MAGSAFE CASE")
         self.assertFalse(result["is_resale_item"])
 
+    def test_scanner_reuses_product_when_model_spacing_differs(self):
+        import sqlite3
+        from ebay_scanner import _get_or_create_product
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute("CREATE TABLE products (id INTEGER PRIMARY KEY, brand TEXT, model TEXT, category TEXT, description TEXT)")
+        connection.execute("INSERT INTO products (brand,model,category) VALUES ('Sony','PlayStation5','Games Consoles')")
+        identity = {"brand":"Sony","model":"PlayStation 5","category":"Games Consoles","is_resale_item":True}
+        product_id = _get_or_create_product(connection, identity)
+        self.assertEqual(product_id, 1)
+        self.assertEqual(connection.execute("SELECT COUNT(*) FROM products").fetchone()[0], 1)
+        connection.close()
+
     def test_existing_product_category_is_corrected(self):
         connection = sqlite3.connect(":memory:")
         connection.row_factory = sqlite3.Row
