@@ -16,19 +16,21 @@ def parse_day(value):
         return None
 
 
-def market_snapshot(today=None):
+def market_snapshot(today=None, excluded_sale_ids=(), approved_sale_ids=()):
     today = today or datetime.now(timezone.utc).date()
     cutoff = today - timedelta(days=90)
     with closing(get_connection()) as db:
-        sales = db.execute("""SELECT s.product_id, s.sale_price, s.sold_at, p.category
+        sales = db.execute("""SELECT s.id, s.product_id, s.sale_price, s.sold_at, s.verified, p.category
             FROM completed_sales s JOIN products p ON p.id=s.product_id
-            WHERE s.verified=1 AND s.sale_price>0 AND s.sold_at IS NOT NULL""").fetchall()
+            WHERE s.sale_price>0 AND s.sold_at IS NOT NULL""").fetchall()
         listings = db.execute("""SELECT product_id, COUNT(*) AS n FROM listings
             WHERE listing_status='active' AND COALESCE(is_demo,0)=0
             GROUP BY product_id""").fetchall()
     products = {}
     months = defaultdict(list)
     for sale in sales:
+        if sale["id"] in excluded_sale_ids or not (sale["verified"] or sale["id"] in approved_sale_ids):
+            continue
         day = parse_day(sale["sold_at"])
         if not day or day > today:
             continue

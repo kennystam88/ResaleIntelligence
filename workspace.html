@@ -80,4 +80,4 @@ function renderSummary(){clear('summaryBody');const eligible=listings.filter(x=>
  for(const x of eligible.slice(0,10)){const p=el('p');p.append(link(x.title,x.listing_url),document.createTextNode(` · Estimated ${money(x.net_profit)}`));if(x.profit_scenarios){const s=x.profit_scenarios;p.append(el('small',` · Range ${money(s.conservative??x.net_profit)}–${money(s.optimistic??x.net_profit)}`))}if(x.demand)p.append(el('small',` · ${x.demand.recent_sales} comparable sales in 90 days`));$('summaryBody').append(p)}
  const counts={};for(const p of state.workspace.purchases)counts[p.category]=(counts[p.category]||0)+1;const best=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];if(best)$('summaryBody').append(el('p',`Most purchased category: ${best[0]} (${best[1]} purchases)`));}
 const today=new Date().toISOString().slice(0,10);document.querySelectorAll('input[type=date]').forEach(i=>i.value=today);
-</script><script src="/workspace-studio.js"></script></body></html>
+</script><script src="/workspace-studio.js"></script><script src="/workspace-lab.js"></script></body></html>

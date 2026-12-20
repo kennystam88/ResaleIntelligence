@@ -274,7 +274,7 @@ def get_market_valuation(product_id, target_condition=None, target_capacity_gb=N
     return results[key]
 
 
-def get_market_valuations(requests):
+def get_market_valuations(requests, excluded_sale_ids=(), approved_sale_ids=()):
     """Calculate many product/condition valuations using one DB connection.
 
     requests is an iterable of (product_id, target_condition) pairs.
@@ -297,10 +297,9 @@ def get_market_valuations(requests):
         ).fetchall()
         sales = connection.execute(
             f"""
-            SELECT product_id, title, sale_price, condition, sold_at
+            SELECT id, product_id, title, sale_price, condition, sold_at, verified
             FROM completed_sales
             WHERE product_id IN ({placeholders})
-              AND verified = 1
               AND sale_price > 0
             ORDER BY sold_at DESC
             """,
@@ -310,6 +309,8 @@ def get_market_valuations(requests):
     products_by_id = {row["id"]: row for row in products}
     sales_by_id = {}
     for sale in sales:
+        if sale["id"] in excluded_sale_ids or not (sale["verified"] or sale["id"] in approved_sale_ids):
+            continue
         sales_by_id.setdefault(sale["product_id"], []).append(sale)
 
     results = {}

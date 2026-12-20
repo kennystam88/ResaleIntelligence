@@ -3,6 +3,7 @@ import json
 from contextlib import closing
 from datetime import date
 from typing import Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -56,6 +57,19 @@ class Purchase(WorkspaceModel):
     listing_title: str = Field(default="", max_length=250)
     source_listing_id: int | None = Field(default=None, gt=0)
     asking_price: float | None = Field(default=None, ge=0, le=1000000)
+    original_asking_price: float | None = Field(default=None, ge=0, le=1000000)
+    stock_ref: str = Field(default="", max_length=40)
+    storage_location: str = Field(default="", max_length=100)
+    listed_channel: str = Field(default="", max_length=80)
+    sold_channel: str = Field(default="", max_length=80)
+    preparation: list[str] = Field(default_factory=list, max_length=10)
+    photos: list[str] = Field(default_factory=list, max_length=3)
+
+    @model_validator(mode="after")
+    def photo_size(self):
+        if any(len(photo) > 400000 or not photo.startswith("data:image/jpeg;base64,") for photo in self.photos):
+            raise ValueError("Use the workspace photo uploader for photos up to 300 KB.")
+        return self
 
 
 class SavedSearch(WorkspaceModel):
@@ -100,6 +114,23 @@ class Comparison(WorkspaceModel):
     url: str = Field(default="", max_length=1000)
 
 
+class InboxItem(WorkspaceModel):
+    listing_id: int = Field(gt=0)
+    status: Literal["new", "reviewed", "dismissed"] = "new"
+    note: str = Field(default="", max_length=500)
+    specification_checks: list[str] = Field(default_factory=list, max_length=12)
+    last_profit: float | None = None
+    last_rank: int | None = Field(default=None, ge=1)
+
+
+class LabSettings(WorkspaceModel):
+    misspelling_searches: bool = False
+    clearance_searches: bool = False
+    dashboard_sections: list[str] = Field(default_factory=lambda: ["inbox", "analysis", "evidence", "money", "stock", "review"], max_length=6)
+    weekly_reinvestment: float = Field(default=50, ge=0, le=100)
+    weekly_notes: str = Field(default="", max_length=4000)
+
+
 class Workspace(WorkspaceModel):
     rules: BuyingRules = Field(default_factory=BuyingRules)
     watchlist: list[int] = Field(default_factory=list, max_length=500)
@@ -108,6 +139,25 @@ class Workspace(WorkspaceModel):
     searches: list[SavedSearch] = Field(default_factory=list, max_length=30)
     studio_settings: StudioSettings = Field(default_factory=StudioSettings)
     decisions: list[Decision] = Field(default_factory=list, max_length=1000)
+    inbox: list[InboxItem] = Field(default_factory=list, max_length=2000)
+    excluded_evidence: list[int] = Field(default_factory=list, max_length=5000)
+    reviewed_evidence: list[int] = Field(default_factory=list, max_length=5000)
+    approved_evidence: list[int] = Field(default_factory=list, max_length=5000)
+    lab_settings: LabSettings = Field(default_factory=LabSettings)
+
+    @model_validator(mode="after")
+    def assign_stock_references(self):
+        used = {p.stock_ref for p in self.purchases if p.stock_ref}
+        for p in self.purchases:
+            if not p.stock_ref:
+                ref = "ST-" + uuid4().hex[:10].upper()
+                while ref in used:
+                    ref = "ST-" + uuid4().hex[:10].upper()
+                p.stock_ref = ref
+                used.add(ref)
+        if sum(len(photo) for p in self.purchases for photo in p.photos) > 6_000_000:
+            raise ValueError("Workspace photos exceed the 6 MB total limit.")
+        return self
 
 
 class WorkspaceUpdate(WorkspaceModel):

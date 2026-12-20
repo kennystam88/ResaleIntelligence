@@ -53,6 +53,17 @@ def workspace_page():
 def workspace_studio_script():
     return FileResponse(Path(__file__).with_name("workspace-studio.js"), media_type="text/javascript")
 
+@app.get("/workspace-lab.js")
+def workspace_lab_script():
+    return FileResponse(Path(__file__).with_name("workspace-lab.js"), media_type="text/javascript")
+
+
+@app.get("/api/workspace/evidence/{product_id}")
+def workspace_evidence(product_id: int, x_admin_token: str | None = Header(default=None)):
+    _authorise(x_admin_token)
+    from opportunity_lab import evidence_details
+    return evidence_details(product_id)
+
 
 @app.get("/api/workspace/listing-choices")
 def workspace_listing_choices(x_admin_token: str | None = Header(default=None)):
@@ -60,14 +71,20 @@ def workspace_listing_choices(x_admin_token: str | None = Header(default=None)):
     result = opportunities_api(limit=2000, offset=0)
     from studio_insights import market_snapshot, listing_insight, inventory_report, category_durations, search_performance
     from workspace_data import load_workspace
+    from opportunity_lab import enrich_opportunities, inventory_checks, weekly_review, budget_plan
     workspace = load_workspace()["workspace"]
-    market = market_snapshot()
+    market = market_snapshot(excluded_sale_ids=set(workspace.get("excluded_evidence", [])),
+                             approved_sale_ids=set(workspace.get("approved_evidence", [])))
     market["durations"] = category_durations(workspace)
     for row in result["opportunities"]:
         row["insight"] = listing_insight(row, workspace, market)
+    enrich_opportunities(result["opportunities"], workspace)
     result["market"] = market
     result["inventory"] = inventory_report(workspace)
     result["search_performance"] = search_performance(workspace)
+    result["lab_inventory"] = inventory_checks(workspace)
+    result["weekly_review"] = weekly_review(workspace)
+    result["budget_plan"] = budget_plan(result["opportunities"], max(0, result["inventory"]["budget_remaining"]))
     return result
 
 
@@ -308,6 +325,8 @@ def build_opportunities(screening=None):
                 l.ends_at,
                 l.buying_options,
                 l.location_label,
+                l.seller_label,
+                l.listing_created_at,
                 l.purchase_price,
                 l.condition,
                 l.is_demo,
@@ -373,7 +392,11 @@ def build_opportunities(screening=None):
         for item in listings
         if item["product_id"]
     ))
-    valuations = get_market_valuations(valuation_requests)
+    from workspace_data import load_workspace
+    evidence_workspace = load_workspace()["workspace"]
+    valuations = get_market_valuations(valuation_requests,
+        excluded_sale_ids=set(evidence_workspace.get("excluded_evidence", [])),
+        approved_sale_ids=set(evidence_workspace.get("approved_evidence", [])))
 
     result_rows = []
 
@@ -622,6 +645,10 @@ def opportunities_api(
             "ends_at": item["ends_at"],
             "buying_options": item["buying_options"],
             "location": item["location_label"],
+            "seller": item["seller_label"],
+            "listing_created_at": item["listing_created_at"],
+            "brand": item["brand"],
+            "model": item["model"],
             "marketplace": item["marketplace"],
             "purchase_price": item["purchase_price"],
             "resale_estimate": row["resale"],

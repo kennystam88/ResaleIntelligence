@@ -87,6 +87,12 @@ def apply_studio_preferences(settings):
     for search in searches:
         if search.get("enabled", True) and search["term"].casefold() not in {t.casefold() for t in terms}:
             terms.append(search["term"])
+    lab = workspace.get("lab_settings", {})
+    if lab.get("misspelling_searches"):
+        from opportunity_lab import spelling_variants
+        terms += [t for t in spelling_variants(terms) if t.casefold() not in {x.casefold() for x in terms}][:10]
+    if lab.get("clearance_searches"):
+        terms += [t for t in ("job lot tools", "camera clearance", "console job lot") if t not in terms]
     minutes = workspace.get("studio_settings", {}).get("scan_minutes")
     return {**settings, "search_terms": terms,
             "scan_interval_seconds": minutes * 60 if minutes else settings["scan_interval_seconds"]}
@@ -248,14 +254,16 @@ def scan_once():
                 buying_options = json.dumps(item.get("buyingOptions") or [])
                 location = item.get("itemLocation") or {}
                 location_label = ", ".join(str(location[k]) for k in ("city", "postalCode", "country") if location.get(k))
+                seller_label = (item.get("seller") or {}).get("username") or ""
+                listing_created = item.get("itemCreationDate")
                 if existing:
                     record_listing_price(connection, existing["id"], acquisition, seen_at.isoformat())
                 in_budget = settings["min_price"] <= acquisition <= settings["max_price"]
                 if not in_budget:
                     if existing:
                         connection.execute("""UPDATE listings SET title=?, purchase_price=?,
-                            condition=?, listing_status='outside_budget', last_seen_at=?, ends_at=?, buying_options=?, location_label=? WHERE id=?""",
-                            (title, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label, existing["id"]))
+                            condition=?, listing_status='outside_budget', last_seen_at=?, ends_at=?, buying_options=?, location_label=?, seller_label=?, listing_created_at=? WHERE id=?""",
+                            (title, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label, seller_label, listing_created, existing["id"]))
                     continue
                 identity = identify_product(title, condition)
                 product_id = _get_or_create_product(connection, identity)
@@ -264,13 +272,13 @@ def scan_once():
                     # changed listing must not retain an obsolete product link.
                     connection.execute(
                         """UPDATE listings
-                           SET product_id=?, title=?, purchase_price=?, condition=?, listing_status='active', last_seen_at=?, ends_at=?, buying_options=?, location_label=?
+                           SET product_id=?, title=?, purchase_price=?, condition=?, listing_status='active', last_seen_at=?, ends_at=?, buying_options=?, location_label=?, seller_label=?, listing_created_at=?
                            WHERE id=?""",
-                        (product_id, title, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label, existing["id"])
+                        (product_id, title, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label, seller_label, listing_created, existing["id"])
                     )
                     continue
-                inserted = connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo,last_seen_at,ends_at,buying_options,location_label) VALUES (?,?,?,?,?,?,0,?,?,?,?)",
-                    (product_id, "eBay UK", title, canonical_url, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label))
+                inserted = connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo,last_seen_at,ends_at,buying_options,location_label,seller_label,listing_created_at) VALUES (?,?,?,?,?,?,0,?,?,?,?,?,?)",
+                    (product_id, "eBay UK", title, canonical_url, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label, seller_label, listing_created))
                 record_listing_price(connection, inserted.lastrowid, acquisition, seen_at.isoformat())
                 added += 1
         # Search results are capped, so absence only means the listing has not
