@@ -27,6 +27,10 @@ class ProductAndScoringTests(unittest.TestCase):
         result = identify_product("Genuine Original Apple iPhone 14 LCD Screen OLED Touch Display Grade A")
         self.assertFalse(result["is_resale_item"])
 
+    def test_magsafe_case_is_not_misidentified_as_a_complete_phone(self):
+        result = identify_product("GENUINE APPLE IPHONE 14 / 14 PRO / 14 PRO MAX SILICONE MAGSAFE CASE")
+        self.assertFalse(result["is_resale_item"])
+
     def test_complete_phone_remains_a_resale_product(self):
         result = identify_product("Apple iPhone 14 128GB Unlocked Smartphone")
         self.assertTrue(result["is_resale_item"])
