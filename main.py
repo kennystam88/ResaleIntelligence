@@ -19,7 +19,7 @@ from sold_comps import router as sold_comps_router
 from market_valuation import get_market_valuations
 from product_matching import extract_storage_capacity, has_storage_capacity
 from opportunity_scoring import score_opportunity
-from product_identifier import assess_condition, identify_product
+from product_identifier import assess_condition, identify_product, is_primary_product_sale
 from profit_calculator import calculate_max_purchase_price, calculate_profit
 
 logging.basicConfig(level=logging.INFO)
@@ -311,6 +311,13 @@ def build_opportunities():
 
     for item in listings:
         identity = identify_product(item["title"], item["condition"])
+        # Defensive check for legacy database rows created before primary-item
+        # classification was enforced. Never score games/accessories against a
+        # console or complete-product valuation.
+        if not is_primary_product_sale(item["title"], item["category"], item["brand"], item["model"]):
+            identity["is_resale_item"] = False
+            if "Listing is not the primary product; it appears to be a game, component or accessory" not in identity["risk_flags"]:
+                identity["risk_flags"].append("Listing is not the primary product; it appears to be a game, component or accessory")
         condition = assess_condition(item["condition"], item["title"])
 
         valuation = (

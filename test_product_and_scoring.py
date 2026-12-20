@@ -87,6 +87,19 @@ class ProductAndScoringTests(unittest.TestCase):
         self.assertEqual(connection.execute("SELECT COUNT(*) FROM products").fetchone()[0], 0)
         connection.close()
 
+    def test_playstation_game_is_not_a_console_resale_product(self):
+        result = identify_product("EA SPORTS FC 27 - Sony PlayStation 5 (PS5) BRAND NEW SEALED")
+        self.assertEqual(result["category"], "Games Consoles")
+        self.assertFalse(result["is_resale_item"])
+
+    def test_playstation_console_is_a_resale_product(self):
+        result = identify_product("Sony PlayStation 5 PS5 Slim Disc Edition 1TB Console")
+        self.assertTrue(result["is_resale_item"])
+
+    def test_playstation_camera_accessory_is_not_a_console_resale_product(self):
+        result = identify_product("Official Sony PS5 HD Camera for PlayStation 5 with USB Cable")
+        self.assertFalse(result["is_resale_item"])
+
     def test_complete_phone_remains_a_resale_product(self):
         result = identify_product("Apple iPhone 14 128GB Unlocked Smartphone")
         self.assertTrue(result["is_resale_item"])

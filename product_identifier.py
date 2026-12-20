@@ -97,11 +97,14 @@ def identify_product(title, condition=""):
     confidence = 0.2 + (0.35 if category != "Other / Unclassified" else 0) + (0.2 if brand else 0) + (0.25 if model else 0)
     flags = [message for term, message in RISK_TERMS.items() if term in normalized]
     standalone = is_standalone_resale_item(title)
+    primary_product = standalone and is_primary_product_sale(title, category, brand, model)
     if not standalone:
         flags.append("Listing appears to be packaging, an accessory or a replacement part")
+    elif not primary_product:
+        flags.append("Listing is not the primary product; it appears to be a game, component or accessory")
     return {"brand": brand, "model": model, "category": category,
             "confidence": round(min(confidence, 1.0), 2), "risk_flags": flags,
-            "is_resale_item": standalone}
+            "is_resale_item": primary_product}
 
 
 def assess_condition(condition="", title=""):
