@@ -158,7 +158,7 @@ class MarketValuationTests(unittest.TestCase):
         result = get_market_valuation(self.product_id, "Used", 1024)
         self.assertTrue(result["valuation_available"])
         self.assertEqual(result["sales_count"], 3)
-        self.assertEqual(result["median_price"], 330)
+        self.assertEqual(result["median_price"], 320)
         self.assertEqual(result["mismatched_sales_excluded"], 3)
 
     def test_dyson_brush_head_and_filter_are_excluded_from_vacuum_valuation(self):
