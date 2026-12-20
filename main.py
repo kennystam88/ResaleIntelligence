@@ -49,10 +49,26 @@ def workspace_page():
     return FileResponse(Path(__file__).with_name("workspace.html"), media_type="text/html")
 
 
+@app.get("/workspace-studio.js")
+def workspace_studio_script():
+    return FileResponse(Path(__file__).with_name("workspace-studio.js"), media_type="text/javascript")
+
+
 @app.get("/api/workspace/listing-choices")
 def workspace_listing_choices(x_admin_token: str | None = Header(default=None)):
     _authorise(x_admin_token)
-    return opportunities_api(limit=2000, offset=0)
+    result = opportunities_api(limit=2000, offset=0)
+    from studio_insights import market_snapshot, listing_insight, inventory_report, category_durations, search_performance
+    from workspace_data import load_workspace
+    workspace = load_workspace()["workspace"]
+    market = market_snapshot()
+    market["durations"] = category_durations(workspace)
+    for row in result["opportunities"]:
+        row["insight"] = listing_insight(row, workspace, market)
+    result["market"] = market
+    result["inventory"] = inventory_report(workspace)
+    result["search_performance"] = search_performance(workspace)
+    return result
 
 
 DEMO_LISTINGS = [
@@ -288,6 +304,10 @@ def build_opportunities(screening=None):
                 l.marketplace,
                 l.listing_url,
                 l.last_seen_at,
+                l.created_at,
+                l.ends_at,
+                l.buying_options,
+                l.location_label,
                 l.purchase_price,
                 l.condition,
                 l.is_demo,
@@ -592,9 +612,16 @@ def opportunities_api(
 
         output.append({
             "listing_id": item["id"],
+            "product_id": item["product_id"],
+            "category": item["category"],
+            "condition": item["condition"],
             "title": item["title"],
             "listing_url": item["listing_url"],
             "last_seen_at": item["last_seen_at"],
+            "first_seen_at": item["created_at"],
+            "ends_at": item["ends_at"],
+            "buying_options": item["buying_options"],
+            "location": item["location_label"],
             "marketplace": item["marketplace"],
             "purchase_price": item["purchase_price"],
             "resale_estimate": row["resale"],

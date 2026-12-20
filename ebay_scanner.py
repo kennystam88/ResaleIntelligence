@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 from database import get_connection
 from product_identifier import identify_product
 from listing_freshness import FRESHNESS_HOURS
-from workspace_data import saved_rules
+from workspace_data import saved_rules, load_workspace
 
 # Load local .env for direct scanner use; hosted environments use service env vars.
 load_dotenv()
@@ -76,6 +76,22 @@ def apply_buying_rules(settings, rules):
     return settings
 
 
+def apply_studio_preferences(settings):
+    saved = load_workspace()
+    if not saved["version"]:
+        return settings
+    workspace = saved["workspace"]
+    searches = workspace.get("searches", [])
+    disabled = {s["term"].casefold() for s in searches if not s.get("enabled", True)}
+    terms = [t for t in settings["search_terms"] if t.casefold() not in disabled]
+    for search in searches:
+        if search.get("enabled", True) and search["term"].casefold() not in {t.casefold() for t in terms}:
+            terms.append(search["term"])
+    minutes = workspace.get("studio_settings", {}).get("scan_minutes")
+    return {**settings, "search_terms": terms,
+            "scan_interval_seconds": minutes * 60 if minutes else settings["scan_interval_seconds"]}
+
+
 def record_listing_price(connection, listing_id, price, observed_at):
     previous = connection.execute("SELECT price FROM listing_price_history WHERE listing_id=? "
                                   "ORDER BY id DESC LIMIT 1", (listing_id,)).fetchone()
@@ -85,7 +101,7 @@ def record_listing_price(connection, listing_id, price, observed_at):
 
 
 def get_scanner_status():
-    settings = apply_buying_rules(scanner_settings(), saved_rules())
+    settings = apply_studio_preferences(apply_buying_rules(scanner_settings(), saved_rules()))
     _STATUS["configured"] = settings["configured"]
     return {**_STATUS, "marketplace": "EBAY_GB", "search_terms": settings["search_terms"],
             "min_price": settings["min_price"], "max_price": settings["max_price"],
@@ -181,7 +197,7 @@ def _get_or_create_product(connection, identity):
 
 
 def scan_once():
-    settings = apply_buying_rules(scanner_settings(), saved_rules())
+    settings = apply_studio_preferences(apply_buying_rules(scanner_settings(), saved_rules()))
     if not settings["search_terms"]:
         raise RuntimeError("No search terms match the selected categories.")
     if not settings["configured"]:
@@ -228,14 +244,18 @@ def scan_once():
                         (canonical_url,)
                     ).fetchone()
                 condition = item.get("condition") or "Unknown"
+                ends_at = item.get("itemEndDate")
+                buying_options = json.dumps(item.get("buyingOptions") or [])
+                location = item.get("itemLocation") or {}
+                location_label = ", ".join(str(location[k]) for k in ("city", "postalCode", "country") if location.get(k))
                 if existing:
                     record_listing_price(connection, existing["id"], acquisition, seen_at.isoformat())
                 in_budget = settings["min_price"] <= acquisition <= settings["max_price"]
                 if not in_budget:
                     if existing:
                         connection.execute("""UPDATE listings SET title=?, purchase_price=?,
-                            condition=?, listing_status='outside_budget', last_seen_at=? WHERE id=?""",
-                            (title, acquisition, condition, seen_at.isoformat(), existing["id"]))
+                            condition=?, listing_status='outside_budget', last_seen_at=?, ends_at=?, buying_options=?, location_label=? WHERE id=?""",
+                            (title, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label, existing["id"]))
                     continue
                 identity = identify_product(title, condition)
                 product_id = _get_or_create_product(connection, identity)
@@ -244,13 +264,13 @@ def scan_once():
                     # changed listing must not retain an obsolete product link.
                     connection.execute(
                         """UPDATE listings
-                           SET product_id=?, title=?, purchase_price=?, condition=?, listing_status='active', last_seen_at=?
+                           SET product_id=?, title=?, purchase_price=?, condition=?, listing_status='active', last_seen_at=?, ends_at=?, buying_options=?, location_label=?
                            WHERE id=?""",
-                        (product_id, title, acquisition, condition, seen_at.isoformat(), existing["id"])
+                        (product_id, title, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label, existing["id"])
                     )
                     continue
-                inserted = connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo,last_seen_at) VALUES (?,?,?,?,?,?,0,?)",
-                    (product_id, "eBay UK", title, canonical_url, acquisition, condition, seen_at.isoformat()))
+                inserted = connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo,last_seen_at,ends_at,buying_options,location_label) VALUES (?,?,?,?,?,?,0,?,?,?,?)",
+                    (product_id, "eBay UK", title, canonical_url, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label))
                 record_listing_price(connection, inserted.lastrowid, acquisition, seen_at.isoformat())
                 added += 1
         # Search results are capped, so absence only means the listing has not
@@ -269,6 +289,10 @@ async def run_scanner_forever():
     import asyncio
     while True:
         settings = scanner_settings()
+        try:
+            settings = apply_studio_preferences(settings)
+        except Exception:
+            LOGGER.exception("Could not load saved monitoring preferences.")
         _STATUS["configured"] = settings["configured"]
         if settings["configured"]:
             try:

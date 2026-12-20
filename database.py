@@ -171,6 +171,9 @@ def _initialise_sqlite(connection):
 
     _ensure_sqlite_column(cursor, "listings", "is_demo", "INTEGER DEFAULT 0")
     _ensure_sqlite_column(cursor, "listings", "last_seen_at", "TEXT")
+    _ensure_sqlite_column(cursor, "listings", "ends_at", "TEXT")
+    _ensure_sqlite_column(cursor, "listings", "buying_options", "TEXT")
+    _ensure_sqlite_column(cursor, "listings", "location_label", "TEXT")
     _ensure_sqlite_column(cursor, "profit_calculations", "return_allowance", "REAL DEFAULT 0")
     _ensure_sqlite_column(cursor, "profit_calculations", "selling_fee_rate", "REAL DEFAULT 0.135")
 
@@ -265,6 +268,9 @@ def _initialise_postgres(connection):
     required_columns = (
         ("listings", "is_demo", "INTEGER DEFAULT 0"),
         ("listings", "last_seen_at", "TEXT"),
+        ("listings", "ends_at", "TEXT"),
+        ("listings", "buying_options", "TEXT"),
+        ("listings", "location_label", "TEXT"),
         ("profit_calculations", "return_allowance", "DOUBLE PRECISION DEFAULT 0"),
         ("profit_calculations", "selling_fee_rate", "DOUBLE PRECISION DEFAULT 0.135"),
     )
