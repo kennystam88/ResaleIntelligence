@@ -3,7 +3,7 @@ from contextlib import closing
 from statistics import median
 
 from database import get_connection
-from product_matching import title_matches_product, extract_storage_capacity
+from product_matching import title_matches_product, extract_storage_capacity, has_storage_capacity
 
 MINIMUM_SALES = 3
 
@@ -79,7 +79,7 @@ def _calculate_valuation(product_id, product, sales, target_condition=None, targ
             extract_storage_capacity(sale["title"])
             for sale in sales
         ]
-        known_capacities = {value for value in sale_capacities if value is not None}
+        any_capacity_data = any(has_storage_capacity(sale["title"]) for sale in sales)
         if target_capacity_gb is not None:
             capacity_matched = []
             for sale, capacity in zip(sales, sale_capacities):
@@ -88,7 +88,7 @@ def _calculate_valuation(product_id, product, sales, target_condition=None, targ
                 else:
                     mismatched_sales += 1
             sales = capacity_matched
-        elif known_capacities:
+        elif any_capacity_data:
             return {
                 "product_id": product_id,
                 "valuation_available": False,
