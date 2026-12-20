@@ -44,7 +44,7 @@ MODEL_PATTERNS = (
     re.compile(r"\b(?:980\s?PRO|990\s?PRO|SN\d{3,4}[A-Z]?|KC\d{4}|MX\d{3,4})\b", re.I),
     re.compile(r"\b(?:ThinkCentre|OptiPlex|EliteDesk)\s+[A-Z]?\d{3,4}[A-Z]?\b", re.I),
     re.compile(r"\biPhone\s+\d{1,2}(?:\s+(?:Pro\s?Max|Pro|Plus|Mini))?\b", re.I),
-    re.compile(r"\bPlayStation\s?[45](?:\s+Pro)?\b", re.I),
+    re.compile(r"\bPlayStation\s?[45](?:\s+(?:Pro|Slim|Digital(?:\s+Edition)?|Disc(?:\s+Edition)?))?\b", re.I),
 )
 NON_STANDALONE_TERMS = (
     "empty box", "box only", "empty packaging", "replacement screen",
