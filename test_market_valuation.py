@@ -136,6 +136,7 @@ class MarketValuationTests(unittest.TestCase):
             "Sony PlayStation 5 PS5 Console 1TB",
             "Sony PlayStation 5 PS5 Console Disc Edition",
             "Sony PlayStation 5 PS5 Console Bundle",
+            "Sony PlayStation 5 PS5 Console 1TB Standard Edition",
         ]):
             self.connection.execute(
                 """INSERT INTO completed_sales
@@ -158,7 +159,7 @@ class MarketValuationTests(unittest.TestCase):
         self.assertTrue(result["valuation_available"])
         self.assertEqual(result["sales_count"], 3)
         self.assertEqual(result["median_price"], 310)
-        self.assertEqual(result["mismatched_sales_excluded"], 2)
+        self.assertEqual(result["mismatched_sales_excluded"], 3)
 
     def test_dyson_brush_head_and_filter_are_excluded_from_vacuum_valuation(self):
         self.connection.execute(
