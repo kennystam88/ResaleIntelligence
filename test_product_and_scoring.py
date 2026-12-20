@@ -16,6 +16,12 @@ class ProductAndScoringTests(unittest.TestCase):
         result = identify_product("Apple iPhone 7 32GB with SSD storage")
         self.assertEqual(result["category"], "Phones and Tablets")
 
+    def test_identifies_playstation_digital_edition(self):
+        result = identify_product("Sony PlayStation 5 Digital Edition 1TB")
+        self.assertEqual(result["brand"], "Sony")
+        self.assertEqual(result["model"], "PlayStation 5 Digital Edition")
+        self.assertEqual(result["category"], "Games Consoles")
+
     def test_identifies_samsung_galaxy_variant(self):
         result = identify_product("Samsung Galaxy S23 Ultra 256GB Unlocked")
         self.assertEqual(result["brand"], "Samsung")
