@@ -11,7 +11,10 @@ _VARIANT_SUFFIXES = {
 
 
 def _tokens(value):
-    return re.findall(r"[a-z0-9]+", str(value or "").lower())
+    text = str(value or "").lower()
+    # Split model identifiers consistently: PlayStation5 == PlayStation 5.
+    text = re.sub(r"(?<=[a-z])(?=\\d)|(?<=\\d)(?=[a-z])", " ", text)
+    return re.findall(r"[a-z0-9]+", text)
 
 
 def _find_sequence(haystack, needle):
@@ -51,6 +54,13 @@ def title_matches_product(title, brand, model):
     if not title_tokens or not model_tokens:
         return False
     if brand_tokens and _find_sequence(title_tokens, brand_tokens) is None:
+        return False
+
+    # Some legacy product records store the brand twice, e.g. brand="Dyson",
+    # model="Dyson V7". Remove that redundant prefix before matching.
+    if brand_tokens and model_tokens[:len(brand_tokens)] == brand_tokens:
+        model_tokens = model_tokens[len(brand_tokens):]
+    if not model_tokens:
         return False
 
     model_start = _find_sequence(title_tokens, model_tokens)
