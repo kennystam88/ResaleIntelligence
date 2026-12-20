@@ -107,6 +107,11 @@ def _get_or_create_product(connection, identity):
     model = identity.get("model")
     category = identity.get("category")
 
+    # Never attach packaging, parts or accessory listings to the underlying
+    # device/tool product. They require their own separate comparable dataset.
+    if identity.get("is_resale_item") is False:
+        return None
+
     if brand and model:
         existing = connection.execute(
             """
