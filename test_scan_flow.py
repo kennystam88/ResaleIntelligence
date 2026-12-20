@@ -63,6 +63,23 @@ class ScanFlowTests(unittest.TestCase):
         self.assertEqual(result["total"], 1)
         self.assertEqual(result["opportunities"][0]["purchase_price"], 74)
 
+    def test_accessories_are_excluded_from_shortlist_but_retained(self):
+        items = [self.item(25, 5), {
+            "itemWebUrl": "https://www.ebay.co.uk/itm/987654321",
+            "title": "iPhone 14 Soft OLED Display Touch Screen Replacement",
+            "price": {"value": "25"}, "condition": "New",
+        }]
+        with patch.object(ebay_scanner, "_search_items", return_value=items):
+            self.assertEqual(ebay_scanner.scan_once(), 2)
+        screening = {}
+        rows = main.build_opportunities(screening)
+        self.assertEqual(screening, {"excluded": 1, "discovered": 2})
+        self.assertEqual(len(rows), 1)
+        self.assertIn("DeWalt", rows[0]["item"]["title"])
+        self.assertIn("1 accessory or component listings excluded", main.dashboard("identified").body.decode())
+        with closing(database.get_connection()) as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM listings").fetchone()[0], 2)
+
     def test_verified_sales_produce_profit_and_alert(self):
         with patch.object(ebay_scanner, "_search_items", return_value=[self.item(25, 5)]):
             ebay_scanner.scan_once()

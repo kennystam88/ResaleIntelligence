@@ -249,7 +249,7 @@ def _listing_dedupe_key(item):
             parsed._replace(query="", fragment="").geturl())
 
 
-def build_opportunities():
+def build_opportunities(screening=None):
 
     # Fetch and release the listing-query transaction before performing the
     # per-product valuation work. Holding this connection open for the whole
@@ -301,6 +301,23 @@ def build_opportunities():
         unique_listings.append(listing)
     listings = unique_listings
 
+    # Keep raw discoveries in the database for reference while excluding
+    # obvious accessories and components from the opportunity shortlist.
+    screened = []
+    excluded = 0
+    for item in listings:
+        identity = identify_product(item["title"], item["condition"])
+        primary = identity["is_resale_item"] and is_primary_product_sale(
+            item["title"], item["category"], item["brand"], item["model"])
+        if not item["is_demo"] and not primary:
+            excluded += 1
+            continue
+        screened.append((item, identity))
+    if screening is not None:
+        screening["excluded"] = excluded
+        screening["discovered"] = len(listings)
+    listings = [item for item, identity in screened]
+
     valuation_requests = list(dict.fromkeys(
         (item["product_id"], item["condition"], _listing_storage_capacity(item["title"]))
         for item in listings
@@ -310,15 +327,7 @@ def build_opportunities():
 
     result_rows = []
 
-    for item in listings:
-        identity = identify_product(item["title"], item["condition"])
-        # Defensive check for legacy database rows created before primary-item
-        # classification was enforced. Never score games/accessories against a
-        # console or complete-product valuation.
-        if not is_primary_product_sale(item["title"], item["category"], item["brand"], item["model"]):
-            identity["is_resale_item"] = False
-            if "Listing is not the primary product; it appears to be a game, component or accessory" not in identity["risk_flags"]:
-                identity["risk_flags"].append("Listing is not the primary product; it appears to be a game, component or accessory")
+    for item, identity in screened:
         condition = assess_condition(item["condition"], item["title"])
 
         valuation = (
@@ -503,9 +512,10 @@ def opportunities_api(
 
 
 @app.get("/", response_class=HTMLResponse)
-def dashboard():
+def dashboard(view: str = "all"):
 
-    opportunities = build_opportunities()
+    screening = {}
+    opportunities = build_opportunities(screening)
     status = get_scanner_status()
 
     real_count = sum(
@@ -548,13 +558,22 @@ def dashboard():
 
     table_rows = []
 
+    views = {"all": lambda row: True,
+             "buy": lambda row: not row["item"]["is_demo"] and row["score"]["eligible"],
+             "review": lambda row: not row["item"]["is_demo"] and row["score"]["rating"] == "REVIEW",
+             "identified": lambda row: not row["item"]["is_demo"] and bool(row["identity"]["brand"] and row["identity"]["model"]),
+             "waiting": lambda row: not row["item"]["is_demo"] and row["resale"] is None}
+    if view not in views:
+        view = "all"
+    visible = [row for row in opportunities if views[view](row)]
     display_opportunities = sorted(
-        opportunities,
+        visible,
         key=lambda row: (
             bool(row["score"]["eligible"]),
             bool(row["valuation"].get("valuation_available")),
             bool(row["profit"] and row["profit"]["net_profit"] > 0),
             row["score"]["score"],
+            bool(row["identity"]["brand"] and row["identity"]["model"]),
         ),
         reverse=True
     )[:50]
@@ -690,7 +709,7 @@ Sold-price evidence is separate from active asking prices; do not treat an askin
 </div>
 <h2>Overview</h2>
 <div class="cards">
-<div class="card"><h3>Live listings scanned</h3><div class="value">{real_count}</div></div>
+<div class="card"><h3>Screened live listings</h3><div class="value">{real_count}</div></div>
 <div class="card"><h3>Verified BUY candidates</h3><div class="value">{eligible_count}</div></div>
 <div class="card"><h3>Need manual review</h3><div class="value">{review_count}</div></div>
 <div class="card"><h3>Awaiting sold evidence</h3><div class="value">{awaiting}</div></div>
@@ -700,12 +719,18 @@ Sold-price evidence is separate from active asking prices; do not treat an askin
 <p class="sub">{len(alerts)} strong, eligible live listings. Showing up to 5.</p>
 {alert_list}
 <h2>Opportunity assessment</h2>
+<p class="sub">{screening.get('excluded', 0)} accessory or component listings excluded from the shortlist.</p>
+<nav aria-label="Opportunity filters">
+<a href="/?view=all">All</a> · <a href="/?view=buy">BUY</a> ·
+<a href="/?view=review">Review</a> · <a href="/?view=identified">Identified models</a> ·
+<a href="/?view=waiting">Awaiting evidence</a>
+</nav>
 <p class="sub">
 BUY means the listing passes the app's current profit, ROI, comparable-sales,
 recency, condition-risk and £15–£80 budget checks. REVIEW is not a buy signal.
 </p>
 <p class="sub">
-Showing up to 50 listings, ranked with verified BUY candidates first,
+Showing up to 50 of {len(visible)} matching listings, ranked with verified BUY candidates first,
 then evidence-backed REVIEW listings, then listings awaiting sold data.
 Target buy price: £15–£80 · Minimum net profit: £10 · Minimum ROI: 20%.
 </p>
