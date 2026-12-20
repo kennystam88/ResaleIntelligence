@@ -408,7 +408,7 @@ def build_opportunities():
                 for key in (
                     "valuation_available", "median_price", "sales_count",
                     "recent_sales_count", "exact_matches", "adjusted_matches",
-                    "confidence_score", "freshness", "reason",
+                    "confidence_score", "freshness", "reason", "storage_capacity_gb",
                     "mismatched_sales_excluded", "outliers_removed"
                 )
                 if key in valuation
