@@ -109,7 +109,7 @@ def _get_or_create_product(connection, identity):
 
     # Never attach packaging, parts or accessory listings to the underlying
     # device/tool product. They require their own separate comparable dataset.
-    if identity.get("is_resale_item") is False:
+    if identity.get("is_resale_item") is False or not brand or not model:
         return None
 
     if brand and model:
@@ -179,18 +179,18 @@ def scan_once():
                         (canonical_url,)
                     ).fetchone()
                 condition = item.get("condition") or "Unknown"
-                if existing:
-                    # Keep the stored acquisition figure current when a seller
-                    # changes the asking price or delivery charge.
-                    connection.execute(
-                        """UPDATE listings
-                           SET title=?, purchase_price=?, condition=?, listing_status='active'
-                           WHERE id=?""",
-                        (title, acquisition, condition, existing["id"])
-                    )
-                    continue
                 identity = identify_product(title, condition)
                 product_id = _get_or_create_product(connection, identity)
+                if existing:
+                    # Refresh product association as well as price/title. A
+                    # changed listing must not retain an obsolete product link.
+                    connection.execute(
+                        """UPDATE listings
+                           SET product_id=?, title=?, purchase_price=?, condition=?, listing_status='active'
+                           WHERE id=?""",
+                        (product_id, title, acquisition, condition, existing["id"])
+                    )
+                    continue
                 connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo) VALUES (?,?,?,?,?,?,0)",
                     (product_id, "eBay UK", title, canonical_url, acquisition, condition))
                 added += 1
