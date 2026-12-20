@@ -13,7 +13,7 @@ _VARIANT_SUFFIXES = {
 def _tokens(value):
     text = str(value or "").lower()
     # Split model identifiers consistently: PlayStation5 == PlayStation 5.
-    text = re.sub(r"(?<=[a-z])(?=\\d)|(?<=\\d)(?=[a-z])", " ", text)
+    text = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", text)
     return re.findall(r"[a-z0-9]+", text)
 
 
