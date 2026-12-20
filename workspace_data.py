@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/workspace", tags=["Buying workspace"])
 CATEGORIES = ["Power Tools", "Collectibles", "Games Consoles", "Cameras", "Home Appliances",
               "Garden Equipment", "Bicycles and Fitness", "Musical Instruments", "Computer Components",
               "Computers", "Phones and Tablets", "Audio", "Hand Tools", "Networking",
-              "Baby and Kids", "Other / Unclassified"]
+              "Baby and Kids", "Clothing and Footwear", "Accessories", "Other / Unclassified"]
 
 
 class WorkspaceModel(BaseModel):

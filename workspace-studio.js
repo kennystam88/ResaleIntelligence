@@ -91,6 +91,7 @@ function renderStudio() {
       if(i.time_to_sell)a.append(el('p','Your category median time to sell: '+i.time_to_sell.days+' days ('+i.time_to_sell.samples+' sales)'));
       if(i.hours_remaining!=null&&i.hours_remaining>=0)a.append(el('small','Listing ends in '+i.hours_remaining+' hours'));
       if(x.location)a.append(el('small',' · '+x.location));
+      if(x.manual)a.append(el('p','Manually checked · '+String(x.last_seen_at||'').slice(0,10)));
       cards.append(a);
     }
   }

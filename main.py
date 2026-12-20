@@ -20,13 +20,14 @@ from sold_comps import router as sold_comps_router
 from market_valuation import get_market_valuations
 from product_matching import extract_storage_capacity, has_storage_capacity, title_matches_product
 from opportunity_scoring import score_opportunity
-from product_identifier import assess_condition, identify_product, is_primary_product_sale
+from product_identifier import assess_condition, identify_product, is_primary_product_sale, is_standalone_resale_item
 from profit_calculator import calculate_max_purchase_price, calculate_profit
 from evidence_queue import build_evidence_queue
 from sold_collection import run_collection_forever, collection_status
 from listing_freshness import FRESHNESS_HOURS, is_recently_seen, freshness_summary
 from email_alerts import run_email_alerts_forever, email_alert_status
 from workspace_data import router as workspace_router, saved_rules, BuyingRules
+from manual_marketplaces import router as manual_marketplaces_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("resale_intelligence")
@@ -42,6 +43,7 @@ app.include_router(ebay_notifications_router)
 app.include_router(sales_data_router)
 app.include_router(sold_comps_router)
 app.include_router(workspace_router)
+app.include_router(manual_marketplaces_router)
 
 
 @app.get("/workspace", response_class=HTMLResponse)
@@ -57,6 +59,9 @@ def workspace_studio_script():
 def workspace_lab_script():
     return FileResponse(Path(__file__).with_name("workspace-lab.js"), media_type="text/javascript")
 
+@app.get("/workspace-marketplaces.js")
+def workspace_marketplaces_script():
+    return FileResponse(Path(__file__).with_name("workspace-marketplaces.js"), media_type="text/javascript")
 
 @app.get("/api/workspace/evidence/{product_id}")
 def workspace_evidence(product_id: int, x_admin_token: str | None = Header(default=None)):
@@ -85,6 +90,8 @@ def workspace_listing_choices(x_admin_token: str | None = Header(default=None)):
     result["lab_inventory"] = inventory_checks(workspace)
     result["weekly_review"] = weekly_review(workspace)
     result["budget_plan"] = budget_plan(result["opportunities"], max(0, result["inventory"]["budget_remaining"]))
+    from manual_marketplaces import manual_listings
+    result["manual_listings"] = manual_listings()
     return result
 
 
@@ -327,6 +334,7 @@ def build_opportunities(screening=None):
                 l.location_label,
                 l.seller_label,
                 l.listing_created_at,
+                l.manual_details,
                 l.purchase_price,
                 l.condition,
                 l.is_demo,
@@ -374,6 +382,10 @@ def build_opportunities(screening=None):
     excluded = 0
     for item in listings:
         identity = identify_product(item["title"], item["condition"])
+        if item["manual_details"] and title_matches_product(item["title"], item["brand"], item["model"]):
+            identity.update(brand=item["brand"], model=item["model"], category=item["category"],
+                            confidence=0.9, is_resale_item=is_standalone_resale_item(item["title"]) and
+                            is_primary_product_sale(item["title"], item["category"], item["brand"], item["model"]))
         if configured_rules and configured_rules.categories and identity["category"] not in configured_rules.categories and not item["is_demo"]:
             continue
         primary = identity["is_resale_item"] and is_primary_product_sale(
@@ -472,6 +484,10 @@ def build_opportunities(screening=None):
                 and title_matches_product(item["title"], item["brand"], item["model"])):
             score.update(eligible=False, rating="REVIEW")
             score["reasons"].append("Exact product model needs confirmation")
+
+        if item["manual_details"] and not is_recently_seen(item["last_seen_at"]):
+            score.update(eligible=False, rating="REVIEW")
+            score["reasons"].append("Manually recorded listing needs an availability check")
 
         if item["is_demo"]:
             score.update(
@@ -647,6 +663,7 @@ def opportunities_api(
             "location": item["location_label"],
             "seller": item["seller_label"],
             "listing_created_at": item["listing_created_at"],
+            "manual": bool(item["manual_details"]),
             "brand": item["brand"],
             "model": item["model"],
             "marketplace": item["marketplace"],
