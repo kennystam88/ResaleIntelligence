@@ -29,6 +29,12 @@ class ProductMatchingTests(unittest.TestCase):
             "Apple iPhone 14 Pro 256GB", "Apple", "iPhone 14 Pro"
         ))
 
+    def test_extract_storage_capacity_gb(self):
+        from product_matching import extract_storage_capacity
+        self.assertEqual(extract_storage_capacity("Apple iPhone 14 128GB"), 128)
+        self.assertEqual(extract_storage_capacity("Samsung Galaxy 1TB"), 1024)
+        self.assertIsNone(extract_storage_capacity("Apple iPhone 14"))
+
     def test_wrong_brand_is_rejected(self):
         self.assertFalse(title_matches_product(
             "Samsung iPhone 14 128GB", "Apple", "iPhone 14"
