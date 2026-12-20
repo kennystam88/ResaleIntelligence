@@ -72,7 +72,7 @@ def _calculate_valuation(product_id, product, sales, target_condition=None, targ
     sales = matched_sales
 
     capacity_sensitive = category in {
-        "phones and tablets", "computers", "computer components"
+        "phones and tablets", "computers", "computer components", "games consoles"
     }
     if capacity_sensitive and target_capacity_gb == -1:
         return {
