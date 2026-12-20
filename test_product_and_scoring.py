@@ -12,6 +12,10 @@ class ProductAndScoringTests(unittest.TestCase):
         self.assertEqual(result["brand"], "DeWalt")
         self.assertEqual(result["model"], "DCD796")
 
+    def test_phone_category_takes_priority_over_component_keywords(self):
+        result = identify_product("Apple iPhone 7 32GB with SSD storage")
+        self.assertEqual(result["category"], "Phones and Tablets")
+
     def test_identifies_samsung_galaxy_variant(self):
         result = identify_product("Samsung Galaxy S23 Ultra 256GB Unlocked")
         self.assertEqual(result["brand"], "Samsung")
@@ -47,6 +51,17 @@ class ProductAndScoringTests(unittest.TestCase):
     def test_magsafe_case_is_not_misidentified_as_a_complete_phone(self):
         result = identify_product("GENUINE APPLE IPHONE 14 / 14 PRO / 14 PRO MAX SILICONE MAGSAFE CASE")
         self.assertFalse(result["is_resale_item"])
+
+    def test_existing_product_category_is_corrected(self):
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute("CREATE TABLE products (id INTEGER PRIMARY KEY, brand TEXT, model TEXT, category TEXT, description TEXT)")
+        connection.execute("INSERT INTO products (brand,model,category) VALUES ('Apple','iPhone 7','Computer Components')")
+        identity = identify_product("Apple iPhone 7 32GB smartphone")
+        product_id = _get_or_create_product(connection, identity)
+        category = connection.execute("SELECT category FROM products WHERE id=?", (product_id,)).fetchone()[0]
+        self.assertEqual(category, "Phones and Tablets")
+        connection.close()
 
     def test_unidentified_listing_does_not_create_empty_product(self):
         connection = sqlite3.connect(":memory:")
