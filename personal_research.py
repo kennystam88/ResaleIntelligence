@@ -60,6 +60,8 @@ def personal_assessments(rows, sales, costs, now=None):
         source = _source_key(sale.get("evidence_url", ""))
         if not date or date > now or not source or source in seen or sale.get("sale_price", 0) <= 0:
             continue
+        if re.search(r"\b(?:incomplete|missing figures|no figures|no box or figures)\b", _normal(sale.get("title"))):
+            continue
         group = _group(sale)
         if group[4] == -1 or not all(group[:4]):
             continue
@@ -90,12 +92,14 @@ def personal_assessments(rows, sales, costs, now=None):
                                                minimum_roi=costs["roi"], **pricing)
         score = score_opportunity(profit, valuation, row["identity"], row["condition"],
                                   buy_min=0, buy_max=float("inf"))
+        incomplete = re.search(r"\b(?:incomplete|missing figures|no figures|no box or figures)\b",
+                               _normal(item["title"]))
         results[str(item["id"])] = {
             "count": valuation.get("sales_count", 0),
             "recent": valuation.get("recent_sales_count", 0),
             "estimate": estimate, "profit": profit["net_profit"], "roi": profit["roi"],
             "maxBuy": maximum, "sufficient": bool(valuation.get("valuation_available")
                 and valuation.get("sales_count", 0) >= 4 and valuation.get("recent_sales_count", 0) >= 3),
-            "candidate": score["eligible"], "score": score["score"],
+            "candidate": bool(score["eligible"] and not incomplete), "score": score["score"],
         }
     return results

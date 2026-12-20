@@ -49,7 +49,7 @@ const ResaleResearch = (() => {
         !Number.isFinite(date) || date>now || !sourceKey(r.evidence_url)) return "Missing or invalid model, condition, price, date or evidence URL.";
     if (!containsName(r.title,r.model) || !containsName(r.title,r.brand))
       return "Sold title must include the selected brand and model.";
-    if (/\b(?:for parts|untested|faulty|spares|replacement|installation)\b/i.test(r.title))
+    if (/\b(?:for parts|untested|faulty|spares|replacement|installation|display stand|incomplete|no figures|missing figures)\b/i.test(r.title))
       return "Parts, services and untested sales cannot be used here.";
     if (r.specification != null && normal(r.specification)!==normal(g.specification)) return "Capacity does not match the sold title.";
     return "";
@@ -80,7 +80,7 @@ const ResaleResearch = (() => {
     const profit=available-price, capital=price+repair;
     const maxBuy=Math.max(0,Math.min(available-target,available/(1+roi/100)-repair));
     const returnPct=capital ? profit/capital*100 : 0;
-    const risk=/\b(?:for parts|untested|faulty|spares|not working|cracked|damaged|incomplete)\b/i.test(item.title+" "+item.condition);
+    const risk=/\b(?:for parts|untested|faulty|spares|not working|cracked|damaged|incomplete|display stand|no figures|missing figures)\b/i.test(item.title+" "+item.condition);
     return {count:matches.length,recent:recent.length,estimate,profit,roi:returnPct,maxBuy,
       sufficient:matches.length>=4 && recent.length>=3,
       candidate:matches.length>=4 && recent.length>=3 && !risk && profit>=target && returnPct>=roi};

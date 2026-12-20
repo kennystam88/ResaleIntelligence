@@ -34,6 +34,13 @@ class DiscoveryFeatureTests(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertFalse(identify_product(title)["is_resale_item"])
 
+    def test_lego_accessories_are_not_complete_sets(self):
+        for title in ("Display stand angled for LEGO 75312 Boba Fett Starship",
+                      "LEGO 75312 instructions only", "LEGO 75312 minifigure only"):
+            with self.subTest(title=title):
+                self.assertFalse(identify_product(title)["is_resale_item"])
+        self.assertTrue(identify_product("LEGO Star Wars 75312 Boba Fett Starship complete set")["is_resale_item"])
+
     def test_two_sales_show_indication_without_verified_valuation(self):
         product = {"brand": "Makita", "model": "DHP486", "category": "Power Tools"}
         sales = [{"title": "Makita DHP486 drill", "sale_price": price, "condition": "Used",

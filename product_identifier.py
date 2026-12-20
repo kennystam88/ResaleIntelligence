@@ -58,6 +58,8 @@ NON_STANDALONE_TERMS = (
     "phone cover", "wallet case", "replacement battery", "battery only",
     "charging adapter", "wall charger", "power adapter",
     "case for", "carry case", "tool case", "battery charger", "charger only",
+    "display stand", "instructions only", "instruction booklet", "sticker sheet",
+    "minifigure only", "figures only", "replacement bricks",
 )
 
 
@@ -154,6 +156,11 @@ def is_primary_product_sale(title, category, brand=None, model=None):
     text = (title or "").casefold()
     category_key = (category or "").casefold()
     if not is_standalone_resale_item(title):
+        return False
+    if category_key == "collectibles" and re.search(
+        r"\b(?:minifig(?:ure)?s?|figures?|parts?|pieces?)\s+only\b"
+        r"|\bonly\s+(?:minifig(?:ure)?s?|figures?|parts?)\b", text
+    ):
         return False
 
     if category_key == "games consoles":
