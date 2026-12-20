@@ -21,6 +21,7 @@ from product_matching import extract_storage_capacity, has_storage_capacity
 from opportunity_scoring import score_opportunity
 from product_identifier import assess_condition, identify_product, is_primary_product_sale
 from profit_calculator import calculate_max_purchase_price, calculate_profit
+from evidence_queue import build_evidence_queue
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("resale_intelligence")
@@ -454,6 +455,39 @@ def opportunity_alerts(rows):
     )
 
 
+@app.get("/api/evidence-queue")
+def evidence_queue_api(limit: int = Query(default=25, ge=1, le=100)):
+    queue = build_evidence_queue(build_opportunities(), _listing_storage_capacity)
+    return {"total": len(queue), "models": queue[:limit]}
+
+
+@app.get("/evidence", response_class=HTMLResponse)
+def evidence_page():
+    queue = build_evidence_queue(build_opportunities(), _listing_storage_capacity)
+    rows = []
+    for entry in queue[:50]:
+        rows.append(
+            f'<tr><td>{escape(entry["query"])}</td><td>{escape(str(entry["condition"] or "Unknown"))}</td>'
+            f'<td>{entry["listing_count"]}</td><td>£{entry["lowest_purchase_price"]:.2f}</td>'
+            f'<td>{entry["verified_sales"]} total / {entry["recent_sales"]} recent</td>'
+            f'<td><a href="{escape(entry["sold_search_url"], quote=True)}">Search sold listings</a></td></tr>'
+        )
+    return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Sold evidence research</title>
+<style>body{font:16px system-ui;background:#101827;color:#f8fafc;padding:24px}a{color:#93c5fd}
+table{border-collapse:collapse;width:100%}td,th{padding:10px;text-align:left;border-bottom:1px solid #475569}
+.scroll{overflow:auto}p{max-width:850px;line-height:1.5}</style>
+<a href="/">Back to dashboard</a><h1>Sold evidence research</h1>
+<p>These models have live listings that need more comparable sales evidence. Search links open eBay's sold listings.
+Check the exact model, storage, condition, actual final price and sale date. Search results are research leads;
+they are not automatically recorded as verified sales.</p>
+<p>Prioritised by number of matching live listings, then recent evidence. Showing up to 50 groups.</p>
+<div class="scroll"><table><thead><tr><th>Model</th><th>Condition</th><th>Listings</th><th>Lowest buy</th>
+<th>Verified sales</th><th>Research</th></tr></thead><tbody>""" +
+        ("".join(rows) or '<tr><td colspan="6">No models currently need research.</td></tr>') +
+        "</tbody></table></div></html>")
+
+
 @app.get("/api/alerts")
 def alerts_api():
     alerts = opportunity_alerts(build_opportunities())
@@ -719,6 +753,7 @@ Sold-price evidence is separate from active asking prices; do not treat an askin
 <p class="sub">{len(alerts)} strong, eligible live listings. Showing up to 5.</p>
 {alert_list}
 <h2>Opportunity assessment</h2>
+<p><a href="/evidence">Research sold-price evidence</a></p>
 <p class="sub">{screening.get('excluded', 0)} accessory or component listings excluded from the shortlist.</p>
 <nav aria-label="Opportunity filters">
 <a href="/?view=all">All</a> · <a href="/?view=buy">BUY</a> ·

@@ -2,6 +2,7 @@
 import os
 import tempfile
 import unittest
+from urllib.parse import parse_qs, urlsplit
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
@@ -79,6 +80,20 @@ class ScanFlowTests(unittest.TestCase):
         self.assertIn("1 accessory or component listings excluded", main.dashboard("identified").body.decode())
         with closing(database.get_connection()) as connection:
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM listings").fetchone()[0], 2)
+
+    def test_evidence_queue_links_to_sold_search_without_creating_sales(self):
+        with patch.object(ebay_scanner, "_search_items", return_value=[self.item(25, 5)]):
+            ebay_scanner.scan_once()
+        result = main.evidence_queue_api(limit=25)
+        self.assertEqual(result["total"], 1)
+        entry = result["models"][0]
+        self.assertEqual(entry["verified_sales"], 0)
+        query = parse_qs(urlsplit(entry["sold_search_url"]).query)
+        self.assertEqual(query["LH_Sold"], ["1"])
+        self.assertIn("DCD796", query["_nkw"][0])
+        self.assertIn("Search sold listings", main.evidence_page().body.decode())
+        with closing(database.get_connection()) as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM completed_sales").fetchone()[0], 0)
 
     def test_verified_sales_produce_profit_and_alert(self):
         with patch.object(ebay_scanner, "_search_items", return_value=[self.item(25, 5)]):
