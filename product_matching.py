@@ -23,8 +23,13 @@ def _find_sequence(haystack, needle):
     return None
 
 
+def has_storage_capacity(title):
+    """Whether a title contains one or more explicit GB/TB capacity values."""
+    return bool(re.search(r"(?<![a-z0-9])\d+(?:\.\d+)?\s*(?:tb|gb)\b", str(title or "").lower()))
+
+
 def extract_storage_capacity(title):
-    """Return storage capacity in GB when a clear GB/TB value is present."""
+    """Return storage capacity in GB only when exactly one value is stated."""
     matches = re.findall(r"(?<![a-z0-9])(\d+(?:\.\d+)?)\s*(tb|gb)\b", str(title or "").lower())
     capacities = {
         int(round(float(value) * (1024 if unit == "tb" else 1)))
