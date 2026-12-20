@@ -143,3 +143,14 @@ Startup demo data
 The application no longer creates fictional demo listings on every startup by default.
 Set SEED_DEMO_DATA=true only when you deliberately want the demo records seeded in that
 environment. Existing demo rows are not deleted or changed by this setting.
+
+
+### Capped SoldComps batch sync
+
+A protected batch endpoint is available for staging:
+
+POST /api/admin/sold-comps/batch/sync-candidates?product_limit=3&sales_limit=5
+
+Send the staging RESALE_ADMIN_TOKEN in the X-Admin-Token header. The endpoint selects up to three products with active listings and no verified completed-sale records, prioritising products with the most active listings. It uses the existing strict model/title checks and duplicate protections.
+
+The hard maximum is 3 searches x (20 search credits + 5 returned-sale credits) = 75 SoldComps credits per request. No batch calls run automatically; the endpoint only consumes credits when an administrator explicitly invokes it. Review imported model variants and storage capacity before relying on any resulting valuation.
