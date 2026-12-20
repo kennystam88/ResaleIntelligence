@@ -105,6 +105,10 @@ class ProductAndScoringTests(unittest.TestCase):
         self.assertEqual(result["category"], "Games Consoles")
         self.assertFalse(result["is_resale_item"])
 
+    def test_playstation_hardware_title_without_console_word_is_accepted(self):
+        result = identify_product("Sony PlayStation 5 Digital Edition 1TB")
+        self.assertTrue(result["is_resale_item"])
+
     def test_playstation_console_is_a_resale_product(self):
         result = identify_product("Sony PlayStation 5 PS5 Slim Disc Edition 1TB Console")
         self.assertTrue(result["is_resale_item"])

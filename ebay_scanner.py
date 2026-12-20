@@ -30,7 +30,7 @@ _TOKEN_EXPIRES_AT = 0
 # Broad starting coverage. Tune these through EBAY_SEARCH_TERMS in .env.
 DEFAULT_SEARCH_TERMS = [
     "cordless drill", "impact driver", "angle grinder", "power tool", "LEGO Technic",
-    "PlayStation 5", "Nintendo Switch", "mirrorless camera", "camera lens",
+    "PlayStation 5 console", "Nintendo Switch console", "mirrorless camera", "camera lens",
     "coffee machine", "Dyson vacuum", "pressure washer", "lawn mower",
     "mountain bike components", "guitar effects pedal", "graphics card",
     "NVMe SSD", "DDR4 RAM", "gaming mini PC", "iPhone",

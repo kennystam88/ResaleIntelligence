@@ -143,7 +143,13 @@ def is_primary_product_sale(title, category, brand=None, model=None):
         # remains eligible only when the console itself is explicitly included.
         if re.search(r"\b(game|videogame)\b", text) and not re.search(r"\b(console bundle|bundle with console|console with)\b", text):
             return False
-        return bool(re.search(r"\b(console|games console|gaming system|console bundle)\b", text))
+        explicit_console = bool(re.search(r"\b(console|games console|gaming system|console bundle)\b", text))
+        hardware_signals = (
+            "digital edition", "disc edition", "1tb", "825gb",
+            "cfi-", "playstation 5 slim", "playstation 5 pro",
+            "ps5 slim", "ps5 pro",
+        )
+        return explicit_console or any(signal in text for signal in hardware_signals)
 
     if category_key == "home appliances" and (brand or "").casefold() == "dyson":
         accessory_terms = (
