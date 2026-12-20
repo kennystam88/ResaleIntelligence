@@ -128,14 +128,19 @@ def is_primary_product_sale(title, category, brand=None, model=None):
 
     if category_key == "games consoles":
         accessory_terms = (
-            "controller", "game only", "video game", "headset", "gaming headset",
-            "charging dock", "charging station", "console stand", "console skin",
-            "replacement shell", "faceplate", "remote control", "camera for",
-            "controller charger", "thumb grips",
+            "controller", "headset", "gaming headset", "charging dock",
+            "charging station", "console stand", "console skin", "replacement shell",
+            "faceplate", "remote control", "camera for", "controller charger",
+            "thumb grips", "ic chip", "chip", "motherboard", "ssd disk",
+            "hdmi port", "replacement part", "spares or repair", "for parts",
         )
         if any(term in text for term in accessory_terms):
             return False
-        return bool(re.search(r"\b(console|games console|gaming system|console bundle)\b", text))
+        # A game title mentioning PlayStation is not a console listing. A bundle
+        # remains eligible only when the console itself is explicitly included.
+        if re.search(r"\\b(game|videogame)\\b", text) and not re.search(r"\\b(console bundle|bundle with console|console with)\\b", text):
+            return False
+        return bool(re.search(r"\\b(console|games console|gaming system|console bundle)\\b", text))
 
     if category_key == "home appliances" and (brand or "").casefold() == "dyson":
         accessory_terms = (

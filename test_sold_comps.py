@@ -123,11 +123,15 @@ class SoldCompsImportTests(unittest.TestCase):
              "sold_price":{"value":399.99,"currency":"GBP"},"shipping":{"value":0,"currency":"GBP"},
              "sold_at":"2026-12-10","condition":"Used","url":"https://www.ebay.co.uk/itm/ps-console",
              "flags":[],"best_offer_accepted":False,"best_offer_price_known":True},
+            {"item_id":"ps-chip","title":"Sony PlayStation 5 PS5 Console CXD90062GG SSD disk Controller IC Chip",
+             "sold_price":{"value":12.99,"currency":"GBP"},"shipping":{"value":0,"currency":"GBP"},
+             "sold_at":"2026-12-10","condition":"Used","url":"https://www.ebay.co.uk/itm/ps-chip",
+             "flags":[],"best_offer_accepted":False,"best_offer_price_known":True},
         ]
         request.return_value = payload
         result = sync_product_sales(ps_id, 5, "test-admin-token")
         self.assertEqual(result["sales_imported"], 1)
-        self.assertEqual(result["sales_skipped_by_reason"]["not_primary_product"], 2)
+        self.assertEqual(result["sales_skipped_by_reason"]["not_primary_product"], 3)
 
     @patch("sold_comps._request_sales")
     def test_dyson_accessories_are_rejected_but_complete_vacuum_is_imported(self, request):
