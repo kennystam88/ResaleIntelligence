@@ -74,6 +74,13 @@ class MarketValuationTests(unittest.TestCase):
         self.assertEqual(result["median_price"], 110)
         self.assertEqual(result["mismatched_sales_excluded"], 1)
 
+    def test_ambiguous_target_storage_capacity_is_blocked(self):
+        self.connection.execute("UPDATE products SET category='Computers' WHERE id=?", (self.product_id,))
+        self.add_sales([100,110,120])
+        result = get_market_valuation(self.product_id, "Used", -1)
+        self.assertFalse(result["valuation_available"])
+        self.assertIn("multiple capacity values", result["reason"])
+
     def test_missing_target_storage_capacity_blocks_mixed_capacity_valuation(self):
         self.connection.execute("UPDATE products SET category='Phones and Tablets' WHERE id=?", (self.product_id,))
         self.add_sales([100,110,120])
