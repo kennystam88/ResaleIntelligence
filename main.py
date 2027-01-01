@@ -33,6 +33,7 @@ from listing_freshness import FRESHNESS_HOURS, is_recently_seen, freshness_summa
 from email_alerts import run_email_alerts_forever, email_alert_status
 from workspace_data import router as workspace_router, saved_rules, BuyingRules, load_workspace
 from manual_marketplaces import router as manual_marketplaces_router
+from manual_evaluator import router as manual_evaluator_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("resale_intelligence")
@@ -49,6 +50,7 @@ app.include_router(sales_data_router)
 app.include_router(sold_comps_router)
 app.include_router(workspace_router)
 app.include_router(manual_marketplaces_router)
+app.include_router(manual_evaluator_router)
 
 
 @app.get("/workspace", response_class=HTMLResponse)
