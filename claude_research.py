@@ -2,6 +2,8 @@
 import json
 import os
 from contextlib import closing
+
+from database import get_connection
 from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -120,7 +122,7 @@ def _try_sold_comps_sync(listing):
     # ledger as automatic collection so duplicate evaluations do not burn API
     # credits for the same product within 24 hours. The conditional upsert also
     # prevents two simultaneous requests from claiming the same product.
-    with closing(__import__("database").get_connection()) as connection:
+    with closing(get_connection()) as connection:
         recent = connection.execute(
             "SELECT started_at FROM sold_collection_runs WHERE product_id=? AND started_at>=? ORDER BY started_at DESC LIMIT 1",
             (product_id, cutoff),
@@ -150,7 +152,7 @@ def _try_sold_comps_sync(listing):
             api_key,
             target_capacity=extract_storage_capacity(listing.get("title") or ""),
         )
-        with closing(__import__("database").get_connection()) as connection:
+        with closing(get_connection()) as connection:
             connection.execute("UPDATE sold_collection_runs SET status='completed', imported=? WHERE id=?",
                                (result.get("sales_imported", 0), attempt_id))
             connection.commit()
@@ -158,7 +160,7 @@ def _try_sold_comps_sync(listing):
     except Exception as error:
         # Keep the attempt in the cooldown window: a timeout may have been
         # charged by the provider even if its response did not reach this app.
-        with closing(__import__("database").get_connection()) as connection:
+        with closing(get_connection()) as connection:
             connection.execute("UPDATE sold_collection_runs SET status='failed', imported=0 WHERE id=?",
                                (attempt_id,))
             connection.commit()
