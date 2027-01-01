@@ -1,6 +1,8 @@
 """On-demand sold-price research with a strict verified/AI evidence boundary."""
 import json
 import os
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -109,19 +111,57 @@ def _try_sold_comps_sync(listing):
     if not listing.get("product_id") or not listing.get("brand") or not listing.get("model"):
         return {"status": "skipped", "reason": "A confirmed brand/model product record is required."}
 
+    product_id = int(listing["product_id"])
+    now = datetime.now(timezone.utc)
+    cutoff = (now - timedelta(hours=24)).isoformat()
+    attempt_id = f"manual-{product_id}"
+
+    # A manual evaluation can be submitted repeatedly. Share the same attempt
+    # ledger as automatic collection so duplicate evaluations do not burn API
+    # credits for the same product within 24 hours. The conditional upsert also
+    # prevents two simultaneous requests from claiming the same product.
+    with closing(__import__("database").get_connection()) as connection:
+        recent = connection.execute(
+            "SELECT started_at FROM sold_collection_runs WHERE product_id=? AND started_at>=? ORDER BY started_at DESC LIMIT 1",
+            (product_id, cutoff),
+        ).fetchone()
+        if recent:
+            return {"status": "cooldown", "last_attempt_at": recent["started_at"],
+                    "message": "SoldComps was already queried for this product within the last 24 hours."}
+        claim = connection.execute(
+            """INSERT INTO sold_collection_runs (id, product_id, status, imported, started_at)
+               VALUES (?, ?, 'running', 0, ?)
+               ON CONFLICT (id) DO UPDATE SET
+                   status='running', imported=0, started_at=excluded.started_at
+               WHERE sold_collection_runs.started_at < ?""",
+            (attempt_id, product_id, now.isoformat(), cutoff),
+        )
+        connection.commit()
+        if claim.rowcount != 1:
+            return {"status": "cooldown", "message": "A SoldComps search for this product is already in progress or was recently attempted."}
+
     try:
         from product_matching import extract_storage_capacity
         from sold_comps import _sync_product_sales
 
         result = _sync_product_sales(
-            int(listing["product_id"]),
+            product_id,
             5,
             api_key,
             target_capacity=extract_storage_capacity(listing.get("title") or ""),
         )
+        with closing(__import__("database").get_connection()) as connection:
+            connection.execute("UPDATE sold_collection_runs SET status='completed', imported=? WHERE id=?",
+                               (result.get("sales_imported", 0), attempt_id))
+            connection.commit()
         return {"status": "completed", **result}
     except Exception as error:
-        # A provider outage or mismatch must not prevent the separate Claude fallback.
+        # Keep the attempt in the cooldown window: a timeout may have been
+        # charged by the provider even if its response did not reach this app.
+        with closing(__import__("database").get_connection()) as connection:
+            connection.execute("UPDATE sold_collection_runs SET status='failed', imported=0 WHERE id=?",
+                               (attempt_id,))
+            connection.commit()
         detail = error.detail if isinstance(error, HTTPException) else str(error)
         return {"status": "failed", "reason": str(detail)[:300]}
 
