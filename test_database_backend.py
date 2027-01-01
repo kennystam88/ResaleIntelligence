@@ -1,6 +1,7 @@
+import sqlite3
 import unittest
 
-from database import _PostgresConnection
+from database import _PostgresConnection, _initialise_sqlite
 
 
 class FakeCursor:
@@ -49,6 +50,28 @@ class PostgresCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual(statement, "SELECT id FROM products WHERE brand=%s")
         self.assertFalse(is_insert)
+
+
+class SqliteSchemaMigrationTests(unittest.TestCase):
+    def test_existing_listing_schema_adds_nullable_shipping_cost(self):
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute("""CREATE TABLE listings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER,
+            marketplace TEXT NOT NULL, title TEXT NOT NULL, listing_url TEXT,
+            purchase_price REAL NOT NULL, condition TEXT,
+            listing_status TEXT DEFAULT 'active',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""")
+        connection.execute(
+            "INSERT INTO listings (marketplace, title, purchase_price) VALUES ('eBay UK', 'Test item', 20)"
+        )
+
+        _initialise_sqlite(connection)
+
+        row = connection.execute("SELECT shipping_cost FROM listings WHERE id=1").fetchone()
+        self.assertIsNone(row["shipping_cost"])
+        connection.close()
 
 
 if __name__ == "__main__":

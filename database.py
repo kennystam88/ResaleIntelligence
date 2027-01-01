@@ -127,7 +127,7 @@ def _initialise_sqlite(connection):
     cursor.execute("""CREATE TABLE IF NOT EXISTS listings (
         id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER,
         marketplace TEXT NOT NULL, title TEXT NOT NULL, listing_url TEXT,
-        purchase_price REAL NOT NULL, condition TEXT,
+        purchase_price REAL NOT NULL, shipping_cost REAL, condition TEXT,
         listing_status TEXT DEFAULT 'active', is_demo INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (product_id) REFERENCES products(id)
@@ -170,6 +170,7 @@ def _initialise_sqlite(connection):
     )""")
 
     _ensure_sqlite_column(cursor, "listings", "is_demo", "INTEGER DEFAULT 0")
+    _ensure_sqlite_column(cursor, "listings", "shipping_cost", "REAL")
     _ensure_sqlite_column(cursor, "listings", "last_seen_at", "TEXT")
     _ensure_sqlite_column(cursor, "listings", "ends_at", "TEXT")
     _ensure_sqlite_column(cursor, "listings", "buying_options", "TEXT")
@@ -207,7 +208,8 @@ def _initialise_postgres(connection):
         """CREATE TABLE IF NOT EXISTS listings (
             id BIGSERIAL PRIMARY KEY, product_id BIGINT REFERENCES products(id),
             marketplace TEXT NOT NULL, title TEXT NOT NULL, listing_url TEXT,
-            purchase_price DOUBLE PRECISION NOT NULL, condition TEXT,
+            purchase_price DOUBLE PRECISION NOT NULL, shipping_cost DOUBLE PRECISION,
+            condition TEXT,
             listing_status TEXT DEFAULT 'active', is_demo INTEGER DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )""",
@@ -270,6 +272,7 @@ def _initialise_postgres(connection):
     }
     required_columns = (
         ("listings", "is_demo", "INTEGER DEFAULT 0"),
+        ("listings", "shipping_cost", "DOUBLE PRECISION"),
         ("listings", "last_seen_at", "TEXT"),
         ("listings", "ends_at", "TEXT"),
         ("listings", "buying_options", "TEXT"),

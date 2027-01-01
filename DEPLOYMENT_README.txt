@@ -9,7 +9,8 @@ GitHub repository: kennystam88/ResaleIntelligence (main branch)
 
 CURRENT CAPABILITIES
 - Collects active UK eBay listings through the official eBay Browse API.
-- Applies the £15–£80 total acquisition-price filter (including quoted shipping).
+- Applies the £15–£80 total acquisition-price filter when delivery cost is known.
+- Retains listings with missing delivery costs for review but withholds profit and BUY recommendations.
 - Refreshes the stored price/title/condition when a previously found listing is seen again.
 - Identifies product categories and a limited set of brands/models.
 - Calculates resale economics only when a verified completed-sale valuation exists.
