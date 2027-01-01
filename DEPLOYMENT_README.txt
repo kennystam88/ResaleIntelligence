@@ -117,6 +117,8 @@ Already required for live eBay scanning:
 Optional:
 - EBAY_SEARCH_TERMS (comma-separated override for the built-in terms)
 - RESALE_ADMIN_TOKEN (required to enable protected manual sale import/export and sold-comps sync)\n- SOLDCOMPS_API_KEY (optional; enables explicit SoldComps.io UK completed-sale imports)
+- CLAUDE_API_KEY (optional; enables admin-authenticated, on-demand Claude web research)
+- CLAUDE_MODEL (optional; defaults to claude-sonnet-4-5)
 - DATABASE_URL (Neon PostgreSQL connection string; use the pooled hostname in Render)
 
 Do not put credentials in GitHub. Keep .env, database files and secrets out of the repository.
@@ -165,6 +167,18 @@ The daily attempt is recorded in the database, including failures, so restarts d
 repeat a charged search. Check /api/sold-collection/status for the latest result.
 The default is disabled until explicitly enabled. Matching and valuation checks still
 apply to imported sales. The provider is independent of eBay.
+
+Claude web research
+-------------------
+Set CLAUDE_API_KEY to enable the "Ask Claude" action in the workspace evidence review.
+The action is admin-authenticated and only available when there are fewer than four
+matched verified sales, fewer than three recent sales, or confidence is below 70.
+Claude uses web search for up to three searches per request. Its assessment and links
+are advisory only: it never adds completed_sales rows, changes the valuation, or changes
+BUY eligibility. Check whether each cited source really documents a completed sale,
+the exact model/specification, condition and final price before importing any evidence.
+Each action sends the listing title, purchase price, condition, identified brand/model
+and up to eight existing verified sale summaries to Anthropic.
 
 The dashboard's Top 10 bargains and opportunity API rank eligible listings by estimated
 net profit, then ROI. Listings without sufficient evidence remain in review or unrated.

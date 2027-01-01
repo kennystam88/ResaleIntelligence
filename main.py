@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from contextlib import closing
 from html import escape
 
-from fastapi import FastAPI, Query, Header
+from fastapi import FastAPI, Query, Header, HTTPException
 from fastapi.responses import HTMLResponse, FileResponse
 from pydantic import BaseModel, Field
 from pathlib import Path
@@ -28,9 +28,10 @@ from product_identifier import assess_condition, identify_product, is_primary_pr
 from profit_calculator import calculate_max_purchase_price, calculate_profit
 from evidence_queue import build_evidence_queue, build_identification_queue
 from sold_collection import run_collection_forever, collection_status
+from claude_research import research_listing
 from listing_freshness import FRESHNESS_HOURS, is_recently_seen, freshness_summary
 from email_alerts import run_email_alerts_forever, email_alert_status
-from workspace_data import router as workspace_router, saved_rules, BuyingRules
+from workspace_data import router as workspace_router, saved_rules, BuyingRules, load_workspace
 from manual_marketplaces import router as manual_marketplaces_router
 
 logging.basicConfig(level=logging.INFO)
@@ -561,6 +562,51 @@ def opportunity_rank(row):
 @app.get("/api/sold-collection/status")
 def sold_collection_status():
     return collection_status()
+
+
+@app.post("/api/ai-research/{listing_id}")
+def ai_research_listing(listing_id: int, x_admin_token: str | None = Header(default=None)):
+    """Ask Claude to research a listing only when verified comps are insufficient."""
+    _authorise(x_admin_token)
+    with closing(get_connection()) as connection:
+        item = connection.execute(
+            """SELECT l.id, l.product_id, l.title, l.listing_url, l.purchase_price, l.condition,
+                      l.is_demo, p.brand, p.model, p.category
+               FROM listings l LEFT JOIN products p ON p.id=l.product_id
+               WHERE l.id=? AND l.listing_status='active'""",
+            (listing_id,),
+        ).fetchone()
+        if not item:
+            raise HTTPException(status_code=404, detail="Active listing not found.")
+        if item["is_demo"]:
+            raise HTTPException(status_code=422, detail="AI research is unavailable for demo listings.")
+        item = dict(item)
+        item["verified_sales"] = []
+        if item["product_id"]:
+            rows = connection.execute(
+                """SELECT title, sale_price, condition, sold_at FROM completed_sales
+                   WHERE product_id=? AND verified=1 ORDER BY sold_at DESC LIMIT 8""",
+                (item["product_id"],),
+            ).fetchall()
+            item["verified_sales"] = [dict(row) for row in rows]
+
+    valuation = {"sales_count": 0, "recent_sales_count": 0, "confidence_score": 0}
+    if item["product_id"]:
+        capacity = _listing_storage_capacity(item["title"])
+        workspace = load_workspace()["workspace"]
+        valuation = get_market_valuations([
+            (item["product_id"], item["condition"], capacity)
+        ], excluded_sale_ids=set(workspace.get("excluded_evidence", [])),
+            approved_sale_ids=set(workspace.get("approved_evidence", []))).get(
+                (item["product_id"], item["condition"], capacity), valuation)
+    enough_evidence = (
+        valuation.get("sales_count", 0) >= 4
+        and valuation.get("recent_sales_count", 0) >= 3
+        and valuation.get("confidence_score", 0) >= 70
+    )
+    if enough_evidence:
+        raise HTTPException(status_code=409, detail="This listing already has sufficient recent verified evidence.")
+    return research_listing(item, valuation)
 
 
 @app.get("/api/listing-freshness")

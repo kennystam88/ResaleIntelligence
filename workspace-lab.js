@@ -156,7 +156,22 @@ function renderLab(){
         el('p','Matching checks product, specification, condition and outliers. Condition adjustments may apply.'),
         el('p','Exact condition matches '+(v.exact_matches||0)+' · Adjusted matches '+(v.adjusted_matches||0)+
           ' · Outliers removed '+(v.outliers_removed||0)+(v.minimum_price!=null?' · Range '+money(v.minimum_price)+'–'+money(v.maximum_price):'')),
-        el('small','The estimate uses the median of matched, condition-adjusted sale prices after outlier removal.'))}
+        el('small','The estimate uses the median of matched, condition-adjusted sale prices after outlier removal.'));
+        if((v.sales_count||0)<4||(v.recent_sales_count||0)<3||(v.confidence_score||0)<70){
+          const research=el('article');research.append(el('h3','Claude web research (not verified evidence)'),
+            el('p','On demand, Claude can search for completed prices and assess this opportunity. Its research will not be added as sold data or change the BUY score.'));
+          const ask=labButton('Ask Claude to research this listing',async()=>{
+            ask.disabled=true;research.append(el('p','Searching the web…'));
+            try{
+              const result=await request('/api/ai-research/'+x.listing_id,{method:'POST'});
+              research.replaceChildren(el('h3','Claude research (not verified evidence)'),el('p',result.assessment),
+                el('p',result.disclaimer));
+              for(const source of result.sources||[])research.append(link(source.title,source.url),document.createTextNode(' · '));
+            }finally{ask.disabled=false}
+          });
+          research.append(ask);evidenceBody.append(research);
+        }
+      }
       const included=sales.filter(s=>(s.verified||w.approved_evidence.includes(s.id))&&!w.excluded_evidence.includes(s.id)), byCondition={},bySource={};
       const latest=included.map(s=>String(s.sold_at||'').slice(0,10)).filter(Boolean).sort().at(-1);
       if(!latest||Date.now()-Date.parse(latest)>90*86400000)evidenceBody.append(el('p','Evidence review due · No included sale in the last 90 days.'));
