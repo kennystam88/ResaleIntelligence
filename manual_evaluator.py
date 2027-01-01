@@ -64,7 +64,7 @@ def assess_manual_bargain(data: ManualEvaluationInput, x_admin_token: str | None
     listing = {
         "product_id": product_id, "brand": brand, "model": model, "category": data.category,
         "title": title, "purchase_price": data.asking_price, "condition": data.condition,
-        "verified_sales": [],
+        "research_notes": data.notes, "verified_sales": [],
     }
     capacity = extract_storage_capacity(title)
     workspace = load_workspace()["workspace"]
