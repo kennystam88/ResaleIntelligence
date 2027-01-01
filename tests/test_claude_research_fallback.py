@@ -103,8 +103,9 @@ class ResearchFallbackTests(unittest.TestCase):
 
         result = research_listing(self.listing, self.weak_valuation)
 
-        sync.assert_called_once()
+        sync.assert_not_called()
         request_research.assert_not_called()
+        self.assertEqual(result["sold_comps"]["status"], "not_needed")
         self.assertEqual(result["status"], "verified_sales_sufficient")
         self.assertFalse(result["claude_invoked"])
 
