@@ -1,4 +1,4 @@
-"""On-demand, web-grounded AI research kept separate from verified sale data."""
+"""On-demand sold-price research with a strict verified/AI evidence boundary."""
 import json
 import os
 from urllib.error import HTTPError, URLError
@@ -10,6 +10,9 @@ from fastapi import HTTPException
 ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages"
 DEFAULT_MODEL = "claude-sonnet-4-5"
 MAX_WEB_SEARCHES = 3
+MIN_VERIFIED_SALES = 4
+MIN_RECENT_VERIFIED_SALES = 3
+MIN_VERIFIED_CONFIDENCE = 70
 
 
 def _request_research(listing, valuation):
@@ -89,9 +92,74 @@ opportunity conclusion. This is research guidance, not verified evidence or a gu
         raise HTTPException(status_code=502, detail="Claude research returned invalid JSON.") from error
 
 
-def research_listing(listing, valuation):
-    """Return research text and cited sources without changing sale records or scores."""
-    payload = _request_research(listing, valuation)
+def _enough_verified_evidence(valuation):
+    return (
+        valuation.get("sales_count", 0) >= MIN_VERIFIED_SALES
+        and valuation.get("recent_sales_count", 0) >= MIN_RECENT_VERIFIED_SALES
+        and valuation.get("confidence_score", 0) >= MIN_VERIFIED_CONFIDENCE
+    )
+
+
+def _try_sold_comps_sync(listing):
+    """Make at most one small SoldComps request for this explicit research action."""
+    api_key = os.getenv("SOLDCOMPS_API_KEY", "").strip()
+    if not api_key:
+        return {"status": "not_configured"}
+    if not listing.get("product_id") or not listing.get("brand") or not listing.get("model"):
+        return {"status": "skipped", "reason": "A confirmed brand/model product record is required."}
+
+    try:
+        from product_matching import extract_storage_capacity
+        from sold_comps import _sync_product_sales
+
+        result = _sync_product_sales(
+            int(listing["product_id"]),
+            5,
+            api_key,
+            target_capacity=extract_storage_capacity(listing.get("title") or ""),
+        )
+        return {"status": "completed", **result}
+    except Exception as error:
+        # A provider outage or mismatch must not prevent the separate Claude fallback.
+        detail = error.detail if isinstance(error, HTTPException) else str(error)
+        return {"status": "failed", "reason": str(detail)[:300]}
+
+
+def _refresh_verified_evidence(listing, fallback_valuation):
+    """Reload only verified database sales and recalculate the trusted valuation."""
+    product_id = listing.get("product_id")
+    if not product_id:
+        listing["verified_sales"] = []
+        return fallback_valuation
+
+    from contextlib import closing
+    from database import get_connection
+    from market_valuation import get_market_valuations
+    from product_matching import extract_storage_capacity
+    from workspace_data import load_workspace
+
+    capacity = extract_storage_capacity(listing.get("title") or "")
+    workspace = load_workspace()["workspace"]
+    key = (int(product_id), listing.get("condition"), capacity)
+    valuation = get_market_valuations(
+        [key],
+        excluded_sale_ids=set(workspace.get("excluded_evidence", [])),
+        approved_sale_ids=set(workspace.get("approved_evidence", [])),
+    ).get(key, fallback_valuation)
+
+    with closing(get_connection()) as connection:
+        rows = connection.execute(
+            """SELECT title, sale_price, condition, sold_at
+               FROM completed_sales
+               WHERE product_id=? AND verified=1
+               ORDER BY sold_at DESC LIMIT 8""",
+            (product_id,),
+        ).fetchall()
+    listing["verified_sales"] = [dict(row) for row in rows]
+    return valuation
+
+
+def _format_claude_response(payload):
     if not isinstance(payload, dict) or not isinstance(payload.get("content"), list):
         raise HTTPException(status_code=502, detail="Claude research returned an unexpected response.")
 
@@ -123,3 +191,43 @@ def research_listing(listing, valuation):
         "buy_score_changed": False,
         "disclaimer": "AI web research is not verified sold evidence and does not change valuation or BUY eligibility.",
     }
+
+
+def research_listing(listing, valuation):
+    """Run SoldComps first, then Claude only if verified evidence remains insufficient.
+
+    SoldComps results are imported through its existing validation path. Claude output
+    is returned as research only and is never written to completed_sales or valuation.
+    """
+    sold_comps = _try_sold_comps_sync(listing)
+    valuation = _refresh_verified_evidence(listing, valuation)
+
+    if _enough_verified_evidence(valuation):
+        return {
+            "status": "verified_sales_sufficient",
+            "valuation": valuation,
+            "sold_comps": sold_comps,
+            "claude_invoked": False,
+            "verified_sales_added_by_claude": 0,
+            "buy_score_changed": False,
+            "disclaimer": "Valuation uses verified completed-sale records only.",
+        }
+
+    if not os.getenv("CLAUDE_API_KEY", "").strip():
+        return {
+            "status": "insufficient_verified_evidence",
+            "valuation": valuation,
+            "sold_comps": sold_comps,
+            "claude_invoked": False,
+            "claude_status": "not_configured",
+            "message": "Verified sold evidence is still insufficient. Configure CLAUDE_API_KEY to run the AI research fallback.",
+            "verified_sales_added": 0,
+            "buy_score_changed": False,
+            "disclaimer": "No resale valuation or BUY eligibility is inferred from AI research.",
+        }
+
+    result = _format_claude_response(_request_research(listing, valuation))
+    result["valuation"] = valuation
+    result["sold_comps"] = sold_comps
+    result["claude_invoked"] = True
+    return result
