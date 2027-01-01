@@ -28,6 +28,7 @@ class ManualEvaluationInput(BaseModel):
     notes: str = Field(default="", max_length=1000)
     selling_channel: str = Field(default="eBay UK", max_length=80)
     repair_cost: float = Field(default=0, ge=0, le=100000)
+    purchase_shipping_cost: float = Field(default=0, ge=0, le=100000)
     resale_override: float | None = Field(default=None, gt=0, le=1000000)
 
 
@@ -87,7 +88,7 @@ def assess_manual_bargain(data: ManualEvaluationInput, x_admin_token: str | None
     costs = {
         "selling_fee_rate": fee_rate, "postage_cost": rules.postage,
         "packaging_cost": rules.packaging, "repair_cost": data.repair_cost,
-        "return_allowance": rules.returns,
+        "return_allowance": rules.returns, "purchase_shipping_cost": data.purchase_shipping_cost,
     }
 
     resale = data.resale_override
@@ -96,7 +97,7 @@ def assess_manual_bargain(data: ManualEvaluationInput, x_admin_token: str | None
         resale = valuation.get("median_price")
     if resale is None:
         return {
-            "decision": "INSUFFICIENT DATA", "asking_price": data.asking_price,
+            "decision": "INSUFFICIENT EVIDENCE", "asking_price": data.asking_price,
             "valuation": valuation, "research": research, "resale_estimate": None,
             "profit": None, "maximum_purchase_price": None,
             "message": "No reliable numeric resale estimate is available. Claude research is advisory only; enter a conservative resale estimate if you want a what-if calculation.",
@@ -111,12 +112,17 @@ def assess_manual_bargain(data: ManualEvaluationInput, x_admin_token: str | None
     )
     # An AI estimate or user override must never create a verified BUY signal.
     verified = valuation.get("valuation_available", False) and valuation_source == "verified_sold_comps"
-    decision = "INSUFFICIENT DATA"
+    decision = "INSUFFICIENT EVIDENCE"
     if verified:
-        decision = "BUY" if profit["recommended"] else ("NEGOTIATE" if maximum > 0 and data.asking_price > maximum else "AVOID")
+        decision = "BUY" if profit["recommended"] else ("NEGOTIATE" if maximum > 0 and data.asking_price > maximum else "PASS")
     return {
         "decision": decision, "asking_price": data.asking_price,
-        "resale_estimate": resale, "valuation_source": valuation_source,
+        "resale_estimate": resale,
+        "resale_estimate_range": ({"low": valuation.get("minimum_price"), "high": valuation.get("maximum_price")}
+                                  if valuation.get("valuation_available") else None),
+        "confidence_level": ("High" if valuation.get("confidence_score", 0) >= 80 else
+                             "Moderate" if valuation.get("confidence_score", 0) >= 60 else "Low"),
+        "valuation_source": valuation_source,
         "valuation": valuation, "research": research, "profit": profit,
         "maximum_purchase_price": maximum, "costs": costs,
         "message": ("Based on verified completed-sale evidence." if verified else
