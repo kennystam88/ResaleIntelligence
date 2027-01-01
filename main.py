@@ -482,7 +482,8 @@ def build_opportunities(screening=None):
         if resale is not None and not shipping_unknown:
             costs = dict(selling_fee_rate=rules.fee_rate, postage_cost=rules.postage,
                          packaging_cost=rules.packaging, repair_cost=rules.repairs,
-                         return_allowance=rules.returns)
+                         return_allowance=rules.returns,
+                         purchase_shipping_cost=float(item["shipping_cost"] or 0))
             if configured_rules is None:
                 for field, column in (("selling_fee_rate", "selling_fee_rate"), ("postage_cost", "postage_cost"),
                                       ("packaging_cost", "packaging_cost"), ("repair_cost", "repair_cost"),
