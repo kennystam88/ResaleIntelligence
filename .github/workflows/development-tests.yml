@@ -4,9 +4,13 @@ on:
   push:
     branches:
       - development
+      - reimagined-chainsaw
   pull_request:
     branches:
       - main
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -19,9 +23,19 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install dependencies
-        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
       - name: Compile Python files
         run: python -m compileall -q .
-      - name: Run unit tests
-        run: python -m unittest -v test_database_backend test_ebay_notifications test_market_valuation test_product_and_scoring test_product_matching test_profit_calculator test_sales_data test_sold_comps
+      - name: Run complete Python test suite
+        run: python -m unittest discover -v
+      - name: Check JavaScript syntax
+        run: node --check discover.js
+      - name: Run JavaScript tests
+        run: node --test test_research_workflow.cjs
