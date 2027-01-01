@@ -11,7 +11,7 @@ def _validate(values, selling_fee_rate):
 
 def calculate_profit(purchase_price, resale_price, selling_fee_rate=0.135,
                      postage_cost=4.50, packaging_cost=0.50, repair_cost=0.0,
-                     return_allowance=0.0, minimum_profit=10, minimum_roi=20,
+                     return_allowance=0.0, minimum_profit=1, minimum_roi=5,
                      purchase_shipping_cost=0.0):
     """Calculate profit and ROI, including delivery paid to acquire the item.
 
@@ -42,7 +42,7 @@ def calculate_profit(purchase_price, resale_price, selling_fee_rate=0.135,
     }
 
 
-def calculate_max_purchase_price(resale_price, target_profit=10, minimum_roi=20,
+def calculate_max_purchase_price(resale_price, target_profit=1, minimum_roi=5,
                                   selling_fee_rate=0.135, postage_cost=4.50,
                                   packaging_cost=0.50, repair_cost=0.0,
                                   return_allowance=0.0, purchase_shipping_cost=0.0):

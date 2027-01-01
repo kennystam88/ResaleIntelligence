@@ -25,8 +25,8 @@ class WorkspaceModel(BaseModel):
 class BuyingRules(WorkspaceModel):
     min_buy: float = Field(default=15, ge=0, le=100000)
     max_buy: float = Field(default=80, ge=0, le=100000)
-    min_profit: float = Field(default=10, ge=0, le=100000)
-    min_roi: float = Field(default=20, ge=0, le=10000)
+    min_profit: float = Field(default=1, ge=0, le=100000)
+    min_roi: float = Field(default=5, ge=0, le=10000)
     fee_rate: float = Field(default=.135, ge=0, le=1)
     postage: float = Field(default=4.5, ge=0, le=10000)
     packaging: float = Field(default=.5, ge=0, le=10000)

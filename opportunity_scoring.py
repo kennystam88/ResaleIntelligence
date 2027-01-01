@@ -13,8 +13,8 @@ def score_opportunity(profit_result, valuation=None, identity=None, condition=No
     roi = float(profit_result["roi"])
     score = 0.0
     reasons = []
-    minimum_profit = float(profit_result.get("minimum_profit", 10))
-    minimum_roi = float(profit_result.get("minimum_roi", 20))
+    minimum_profit = float(profit_result.get("minimum_profit", 1))
+    minimum_roi = float(profit_result.get("minimum_roi", 5))
     if profit >= minimum_profit:
         score += min(30, 15 + (profit - minimum_profit) * 0.5)
         reasons.append("Meets minimum profit target")

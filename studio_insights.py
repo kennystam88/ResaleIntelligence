@@ -181,4 +181,4 @@ def scenario_profit(buy, sell, rules, travel=0):
     return calculate_profit(buy, sell, selling_fee_rate=rules.get("fee_rate", .135),
         postage_cost=rules.get("postage", 4.5), packaging_cost=rules.get("packaging", .5),
         repair_cost=rules.get("repairs", 0), return_allowance=rules.get("returns", 0) + travel,
-        minimum_profit=rules.get("min_profit", 10), minimum_roi=rules.get("min_roi", 20))
+        minimum_profit=rules.get("min_profit", 1), minimum_roi=rules.get("min_roi", 5))

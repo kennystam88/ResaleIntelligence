@@ -161,8 +161,8 @@ The hard maximum is 3 searches x (20 search credits + 5 returned-sale credits) =
 Automatic sold collection
 -------------------------
 Set SOLD_COLLECTION_ENABLED=true to opt in once the SoldComps provider is configured.
-The worker makes at most one search per UTC day, requesting at most five sales.
-At the provider's documented rate this is at most 25 credits per day. It does not
+The worker makes at most one search per UTC day, requesting at most twenty-five sales.
+At the provider's documented rate this is at most 45 credits per day. It does not
 purchase credits or change the provider plan. A product is not retried for seven days.
 The daily attempt is recorded in the database, including failures, so restarts do not
 repeat a charged search. Check /api/sold-collection/status for the latest result.

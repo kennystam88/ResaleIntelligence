@@ -148,7 +148,7 @@ def _try_sold_comps_sync(listing):
 
         result = _sync_product_sales(
             product_id,
-            5,
+            25,
             api_key,
             target_capacity=extract_storage_capacity(listing.get("title") or ""),
         )

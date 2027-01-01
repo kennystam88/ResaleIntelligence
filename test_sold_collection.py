@@ -35,7 +35,7 @@ class CollectionTests(unittest.TestCase):
         sold_collection.collect_once(self.queue, self.now + timedelta(days=1))
         self.assertEqual(sync.call_count, 2)
         self.assertEqual(sync.call_args.args[0], 2)
-        self.assertEqual(sync.call_args.args[1], 5)
+        self.assertEqual(sync.call_args.args[1], 25)
 
     @patch("sold_collection._sync_product_sales")
     def test_disabled_and_unconfigured_do_not_call_provider(self, sync):

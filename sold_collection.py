@@ -38,7 +38,7 @@ def collect_once(queue_factory, now=None):
         if claim.rowcount != 1:
             return {"status": "daily_limit_reached"}
     try:
-        result = _sync_product_sales(candidate["product_id"], 5, api_key, candidate["query"],
+        result = _sync_product_sales(candidate["product_id"], 25, api_key, candidate["query"],
                                      target_capacity=candidate.get("storage_capacity_gb"))
         status, imported = "completed", result["sales_imported"]
     except Exception:
@@ -55,7 +55,7 @@ def collection_status():
         last = connection.execute("SELECT id, status, imported, started_at FROM sold_collection_runs "
                                   "ORDER BY started_at DESC LIMIT 1").fetchone()
     return {"enabled": collection_enabled(), "provider_configured": bool(os.getenv("SOLDCOMPS_API_KEY", "").strip()),
-            "daily_search_limit": 1, "maximum_credits_per_search": 25,
+            "daily_search_limit": 1, "maximum_credits_per_search": 45,
             "last_run": dict(last) if last else None}
 
 

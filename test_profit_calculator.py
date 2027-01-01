@@ -14,15 +14,17 @@ class ProfitCalculatorTests(unittest.TestCase):
         self.assertAlmostEqual(result["roi"], 28.4)
 
     def test_maximum_purchase_price_rounds_down_to_preserve_profit_threshold(self):
-        maximum = calculate_max_purchase_price(75)
+        maximum = calculate_max_purchase_price(75, 10, 20)
         self.assertEqual(maximum, 49.87)
-        self.assertTrue(calculate_profit(maximum, 75)["recommended"])
-        self.assertFalse(calculate_profit(maximum + 0.01, 75)["recommended"])
+        self.assertTrue(calculate_profit(maximum, 75, minimum_profit=10, minimum_roi=20)["recommended"])
+        self.assertFalse(calculate_profit(maximum + 0.01, 75, minimum_profit=10, minimum_roi=20)["recommended"])
+        # Default targets: 5% ROI and 1 pound profit.
+        self.assertEqual(calculate_max_purchase_price(75), 57.02)
 
     def test_maximum_purchase_price_accounts_for_repairs_once(self):
-        maximum = calculate_max_purchase_price(100, repair_cost=10)
+        maximum = calculate_max_purchase_price(100, 10, 20, repair_cost=10)
         self.assertEqual(maximum, 57.91)
-        result = calculate_profit(maximum, 100, repair_cost=10)
+        result = calculate_profit(maximum, 100, repair_cost=10, minimum_profit=10, minimum_roi=20)
         self.assertGreaterEqual(result["net_profit"], 10)
         self.assertGreaterEqual(result["roi"], 20)
         self.assertTrue(result["recommended"])
