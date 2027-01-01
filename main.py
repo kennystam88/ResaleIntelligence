@@ -296,7 +296,20 @@ async def shutdown():
 
 @app.get("/health")
 def health_check():
+    """Liveness check: the web process is responding."""
     return {"status": "ok", "application": "Resale Intelligence"}
+
+
+@app.get("/ready")
+def readiness_check():
+    """Readiness check: the application can reach its configured database."""
+    try:
+        with closing(get_connection()) as connection:
+            connection.execute("SELECT 1").fetchone()
+    except Exception as error:
+        logger.error("READINESS_CHECK_FAILED database_connection_failed: %s", type(error).__name__)
+        raise HTTPException(status_code=503, detail="Database unavailable.") from error
+    return {"status": "ready", "database": "connected"}
 
 
 @app.get("/scanner/status")
