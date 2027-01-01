@@ -1139,7 +1139,7 @@ td small{{display:block;color:#9ca3af;margin-top:5px;max-width:260px;line-height
 <body>
 <header>RESALE INTELLIGENCE</header>
 <main>
-<p><a href="/workspace">Buying workspace</a> · <a href="/bargains">Top bargains</a></p>
+<p><a href="/workspace">Buying workspace</a> · <a href="/bargains">Top bargains</a> · <a href="/manual-evaluator">Manual bargain evaluator</a></p>
 <div class="notice">{escape(scanner_message)}</div>
 <p class="sub">Listings not seen in the last {FRESHNESS_HOURS} hours are excluded. Search absence does not confirm an item has ended.</p>
 <p class="sub">{freshness["recent"]} recently seen · {freshness["unconfirmed_or_stale"]} unconfirmed or stale.</p>
