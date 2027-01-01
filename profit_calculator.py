@@ -1,4 +1,5 @@
 """Deterministic resale economics. Fee rate is configurable and provisional by default."""
+import math
 
 
 def calculate_profit(purchase_price, resale_price, selling_fee_rate=0.135,
@@ -36,7 +37,18 @@ def calculate_max_purchase_price(resale_price, target_profit=10, minimum_roi=20,
               postage_cost, packaging_cost, repair_cost, return_allowance)
     if any(float(value) < 0 for value in values) or selling_fee_rate > 1:
         raise ValueError("Invalid price, cost, threshold or fee rate.")
-    available = resale_price * (1 - selling_fee_rate) - postage_cost - packaging_cost - repair_cost - return_allowance
+
+    # Net proceeds after all non-purchase costs, including repairs.
+    available = (resale_price * (1 - selling_fee_rate) - postage_cost
+                 - packaging_cost - repair_cost - return_allowance)
     profit_limit = available - target_profit
-    roi_limit = available / (1 + minimum_roi / 100) - repair_cost
-    return round(max(0.0, min(profit_limit, roi_limit)), 2)
+
+    # ROI = (available - purchase price) / (purchase price + repair cost).
+    # Rearranging for purchase price avoids subtracting repair cost twice.
+    roi_ratio = minimum_roi / 100
+    roi_limit = (available - roi_ratio * repair_cost) / (1 + roi_ratio)
+
+    # Round down to the nearest penny: rounding to nearest could return a
+    # purchase price that narrowly fails the requested profit or ROI threshold.
+    maximum = max(0.0, min(profit_limit, roi_limit))
+    return math.floor(maximum * 100 + 1e-9) / 100

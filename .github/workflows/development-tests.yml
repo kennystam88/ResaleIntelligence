@@ -5,6 +5,7 @@ on:
     branches:
       - development
       - reimagined-chainsaw
+      - fix-repair-roi-calculation
   pull_request:
     branches:
       - main
