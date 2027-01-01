@@ -3,6 +3,7 @@ name: Development tests
 on:
   push:
     branches:
+      - main
       - development
       - reimagined-chainsaw
       - fix-repair-roi-calculation

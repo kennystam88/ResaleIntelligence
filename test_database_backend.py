@@ -1,7 +1,9 @@
+import os
 import sqlite3
 import unittest
+from unittest.mock import patch
 
-from database import _PostgresConnection, _initialise_sqlite
+from database import _PostgresConnection, _initialise_sqlite, get_connection
 
 
 class FakeCursor:
@@ -50,6 +52,13 @@ class PostgresCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual(statement, "SELECT id FROM products WHERE brand=%s")
         self.assertFalse(is_insert)
+
+
+class ProductionDatabaseSafetyTests(unittest.TestCase):
+    def test_render_refuses_to_fall_back_to_ephemeral_sqlite(self):
+        with patch.dict(os.environ, {"RENDER": "true", "RENDER_SERVICE_ID": "srv-test", "DATABASE_URL": ""}):
+            with self.assertRaisesRegex(RuntimeError, "DATABASE_URL is required on Render"):
+                get_connection()
 
 
 class SqliteSchemaMigrationTests(unittest.TestCase):

@@ -84,6 +84,41 @@ class ClaudeResearchTests(unittest.TestCase):
         self.assertFalse(result["buy_score_changed"])
         self.assertEqual(len(result["sources"]), 2)
 
+    @patch.dict(os.environ, {"SOLDCOMPS_API_KEY": "test-soldcomps-key"})
+    @patch("sold_comps._sync_product_sales", return_value={"sales_imported": 2, "credits": {"charged": 22}})
+    def test_manual_evaluation_limits_soldcomps_to_one_attempt_per_product_per_24h(self, sync):
+        from claude_research import _try_sold_comps_sync
+
+        listing = {"product_id": self.product_id, "brand": "Apple", "model": "iPhone 14",
+                   "title": "Apple iPhone 14 128GB unlocked"}
+        first = _try_sold_comps_sync(listing)
+        second = _try_sold_comps_sync(listing)
+
+        self.assertEqual(first["status"], "completed")
+        self.assertEqual(second["status"], "cooldown")
+        sync.assert_called_once()
+        with closing(database.get_connection()) as connection:
+            row = connection.execute(
+                "SELECT status, imported FROM sold_collection_runs WHERE id=?",
+                (f"manual-{self.product_id}",),
+            ).fetchone()
+        self.assertEqual(row["status"], "completed")
+        self.assertEqual(row["imported"], 2)
+
+    @patch.dict(os.environ, {"SOLDCOMPS_API_KEY": "test-soldcomps-key"})
+    @patch("sold_comps._sync_product_sales", side_effect=TimeoutError("provider timeout"))
+    def test_failed_soldcomps_attempt_is_also_cooled_down(self, sync):
+        from claude_research import _try_sold_comps_sync
+
+        listing = {"product_id": self.product_id, "brand": "Apple", "model": "iPhone 14",
+                   "title": "Apple iPhone 14 128GB unlocked"}
+        first = _try_sold_comps_sync(listing)
+        second = _try_sold_comps_sync(listing)
+
+        self.assertEqual(first["status"], "failed")
+        self.assertEqual(second["status"], "cooldown")
+        sync.assert_called_once()
+
     def test_endpoint_requires_admin_token(self):
         with patch.dict(os.environ, {"RESALE_ADMIN_TOKEN": ""}):
             with self.assertRaises(HTTPException) as error:

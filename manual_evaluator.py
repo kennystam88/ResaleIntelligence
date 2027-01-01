@@ -10,7 +10,7 @@ from database import get_connection
 from sales_data import _authorise
 from market_valuation import get_market_valuations
 from product_matching import extract_storage_capacity
-from claude_research import research_listing
+from claude_research import research_listing, _enough_verified_evidence
 from profit_calculator import calculate_profit, calculate_max_purchase_price
 from workspace_data import saved_rules, BuyingRules, load_workspace
 
@@ -28,6 +28,7 @@ class ManualEvaluationInput(BaseModel):
     notes: str = Field(default="", max_length=1000)
     selling_channel: str = Field(default="eBay UK", max_length=80)
     repair_cost: float = Field(default=0, ge=0, le=100000)
+    purchase_shipping_cost: float = Field(default=0, ge=0, le=100000)
     resale_override: float | None = Field(default=None, gt=0, le=1000000)
 
 
@@ -87,16 +88,16 @@ def assess_manual_bargain(data: ManualEvaluationInput, x_admin_token: str | None
     costs = {
         "selling_fee_rate": fee_rate, "postage_cost": rules.postage,
         "packaging_cost": rules.packaging, "repair_cost": data.repair_cost,
-        "return_allowance": rules.returns,
+        "return_allowance": rules.returns, "purchase_shipping_cost": data.purchase_shipping_cost,
     }
 
     resale = data.resale_override
-    valuation_source = "user_override" if resale is not None else "verified_sold_comps"
+    valuation_source = "user_override" if resale is not None else "verified_completed_sales"
     if resale is None and valuation.get("valuation_available"):
         resale = valuation.get("median_price")
     if resale is None:
         return {
-            "decision": "INSUFFICIENT DATA", "asking_price": data.asking_price,
+            "decision": "INSUFFICIENT EVIDENCE", "asking_price": data.asking_price,
             "valuation": valuation, "research": research, "resale_estimate": None,
             "profit": None, "maximum_purchase_price": None,
             "message": "No reliable numeric resale estimate is available. Claude research is advisory only; enter a conservative resale estimate if you want a what-if calculation.",
@@ -110,15 +111,20 @@ def assess_manual_bargain(data: ManualEvaluationInput, x_admin_token: str | None
         resale, target_profit=rules.min_profit, minimum_roi=rules.min_roi, **costs,
     )
     # An AI estimate or user override must never create a verified BUY signal.
-    verified = valuation.get("valuation_available", False) and valuation_source == "verified_sold_comps"
-    decision = "INSUFFICIENT DATA"
+    verified = _enough_verified_evidence(valuation) and valuation_source == "verified_completed_sales"
+    decision = "INSUFFICIENT EVIDENCE"
     if verified:
-        decision = "BUY" if profit["recommended"] else ("NEGOTIATE" if maximum > 0 and data.asking_price > maximum else "AVOID")
+        decision = "BUY" if profit["recommended"] else ("NEGOTIATE" if maximum > 0 and data.asking_price > maximum else "PASS")
     return {
         "decision": decision, "asking_price": data.asking_price,
-        "resale_estimate": resale, "valuation_source": valuation_source,
+        "resale_estimate": resale,
+        "resale_estimate_range": ({"low": valuation.get("minimum_price"), "high": valuation.get("maximum_price")}
+                                  if valuation.get("valuation_available") else None),
+        "confidence_level": ("High" if valuation.get("confidence_score", 0) >= 80 else
+                             "Moderate" if valuation.get("confidence_score", 0) >= 60 else "Low"),
+        "valuation_source": valuation_source,
         "valuation": valuation, "research": research, "profit": profit,
         "maximum_purchase_price": maximum, "costs": costs,
-        "message": ("Based on verified completed-sale evidence." if verified else
-                    "This is a scenario only. The resale estimate is not backed by sufficient verified sales; it cannot produce a BUY recommendation."),
+        "message": ("Based on sufficient verified completed-sale evidence." if verified else
+                    "This is a scenario only. The evidence does not meet the minimum threshold of 4 verified sales, including 3 within 90 days, and 70/100 confidence; it cannot produce a BUY recommendation."),
     }

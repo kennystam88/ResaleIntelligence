@@ -84,6 +84,9 @@ def get_connection():
         )
         return _PostgresConnection(connection)
 
+    if os.getenv("RENDER", "").strip().lower() in {"1", "true", "yes", "on"} or os.getenv("RENDER_SERVICE_ID"):
+        raise RuntimeError("DATABASE_URL is required on Render; refusing to start with ephemeral SQLite storage.")
+
     DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(DATABASE_PATH)
     connection.row_factory = sqlite3.Row

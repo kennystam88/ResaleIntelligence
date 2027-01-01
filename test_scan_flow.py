@@ -243,7 +243,7 @@ class ScanFlowTests(unittest.TestCase):
             connection.commit()
         opportunity = main.opportunities_api(limit=25, offset=0)["opportunities"][0]
         self.assertEqual(opportunity["resale_estimate"], 100)
-        self.assertEqual(opportunity["net_profit"], 51.5)
+        self.assertEqual(opportunity["net_profit"], 46.5)
         self.assertTrue(opportunity["eligible"])
         alerts = main.alerts_api()
         self.assertEqual(alerts["total"], 1)

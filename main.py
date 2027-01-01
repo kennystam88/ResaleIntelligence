@@ -296,7 +296,20 @@ async def shutdown():
 
 @app.get("/health")
 def health_check():
+    """Liveness check: the web process is responding."""
     return {"status": "ok", "application": "Resale Intelligence"}
+
+
+@app.get("/ready")
+def readiness_check():
+    """Readiness check: the application can reach its configured database."""
+    try:
+        with closing(get_connection()) as connection:
+            connection.execute("SELECT 1").fetchone()
+    except Exception as error:
+        logger.error("READINESS_CHECK_FAILED database_connection_failed: %s", type(error).__name__)
+        raise HTTPException(status_code=503, detail="Database unavailable.") from error
+    return {"status": "ready", "database": "connected"}
 
 
 @app.get("/scanner/status")
@@ -482,7 +495,8 @@ def build_opportunities(screening=None):
         if resale is not None and not shipping_unknown:
             costs = dict(selling_fee_rate=rules.fee_rate, postage_cost=rules.postage,
                          packaging_cost=rules.packaging, repair_cost=rules.repairs,
-                         return_allowance=rules.returns)
+                         return_allowance=rules.returns,
+                         purchase_shipping_cost=float(item["shipping_cost"] or 0))
             if configured_rules is None:
                 for field, column in (("selling_fee_rate", "selling_fee_rate"), ("postage_cost", "postage_cost"),
                                       ("packaging_cost", "packaging_cost"), ("repair_cost", "repair_cost"),

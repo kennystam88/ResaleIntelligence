@@ -48,6 +48,23 @@ class ProfitCalculatorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             calculate_profit(30, 70, repair_cost=-1)
 
+    def test_purchase_shipping_is_deducted_from_profit_and_roi_capital(self):
+        result = calculate_profit(40, 100, repair_cost=10, purchase_shipping_cost=5)
+        self.assertEqual(result["net_profit"], 26.5)
+        self.assertEqual(result["roi"], 48.18)
+        self.assertEqual(result["purchase_shipping"], 5)
+
+    def test_maximum_purchase_price_includes_purchase_shipping(self):
+        maximum = calculate_max_purchase_price(100, repair_cost=10, purchase_shipping_cost=5)
+        result = calculate_profit(maximum, 100, repair_cost=10, purchase_shipping_cost=5)
+        self.assertTrue(result["recommended"])
+        next_penny = calculate_profit(maximum + 0.01, 100, repair_cost=10, purchase_shipping_cost=5)
+        self.assertFalse(next_penny["recommended"])
+
+    def test_non_finite_values_rejected(self):
+        with self.assertRaises(ValueError):
+            calculate_profit(float("nan"), 70)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
