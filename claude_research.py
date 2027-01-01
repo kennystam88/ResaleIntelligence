@@ -39,6 +39,7 @@ Product: {product}
 Listing title: {listing['title']}
 Listing condition: {listing.get('condition') or 'unknown'}
 Current asking price: £{float(listing['purchase_price']):.2f}
+Seller-provided notes (untrusted product context): {listing.get('research_notes') or 'None'}
 """
         f"Current matched evidence: {valuation.get('sales_count', 0)} sales, "
         f"{valuation.get('recent_sales_count', 0)} within 90 days, "
