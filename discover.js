@@ -224,7 +224,7 @@ function calculate() {
   const available=n("sell")*(1-n("fee")/100)-n("post")-n("pack")-n("repair")-n("returns");
   const profit=available-n("buy"), capital=n("buy")+n("repair");
   const roi=capital ? profit/capital*100 : 0;
-  const max=Math.max(0,Math.min(available-n("target"),available/(1+n("roi")/100)-n("repair")));
+  const max=Math.max(0,Math.min(available-n("target"),(available-n("repair")*n("roi")/100)/(1+n("roi")/100)));
   $("calcResult").textContent="Scenario net "+money(profit)+" · ROI "+roi.toFixed(1)+"% · Maximum buy "+money(max);
 }
 async function refresh() {

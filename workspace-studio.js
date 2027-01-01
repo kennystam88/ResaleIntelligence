@@ -128,7 +128,7 @@ function renderStudio() {
   function calc(){const r=w.rules, b=Number(buy.value), s=Number(sell.value)*(1+Number(condition.value)/100);
     const fixed=Number(r.postage)+Number(r.packaging)+Number(r.repairs)+Number(r.returns)+Number(travel.value);
     const rate=Number(r.fee_rate), net=s*(1-rate)-b-fixed;
-    const max=Math.max(0,Math.min(s*(1-rate)-fixed-Number(r.min_profit),(s*(1-rate)-fixed)/(1+Number(r.min_roi)/100)-Number(r.repairs)));
+    const max=Math.max(0,Math.min(s*(1-rate)-fixed-Number(r.min_profit),(s*(1-rate)-fixed-Number(r.repairs)*Number(r.min_roi)/100)/(1+Number(r.min_roi)/100)));
     scenarioResult.textContent='Estimated profit '+money(net)+' · ROI '+(b+Number(r.repairs)>0?(100*net/(b+Number(r.repairs))).toFixed(1)+'%':'unknown')+
       ' · Break-even sale '+(rate<1?money((b+fixed)/(1-rate)):'unavailable')+' · Maximum buy '+money(max)}
   function fillScenario(){const x=choices.find(l=>String(l.listing_id)===scenarioSelect.value);
