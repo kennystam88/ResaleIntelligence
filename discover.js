@@ -63,7 +63,11 @@ function card(item) {
   const level = evidenceLevel(item);
   c.append(el("span", {buy:"Buy candidate",verified:"Verified valuation",early:"Early estimate",unknown:"No verified valuation"}[level],
     "badge"+(level==="buy" || level==="verified" ? " good" : "")));
+  if ((item.reasons || []).some(reason => reason.startsWith("Outside the focused model list;"))) {
+    c.append(el("span", "Outside focused models · review needed", "badge"));
+  }
   c.append(el("h3", item.title), el("div", money(item.purchase_price ?? 0), "price"));
+  if (item.shipping_unknown) c.append(el("small", "Delivery cost unknown · profit withheld", "notice"));
   c.append(el("p", [item.category, item.condition || "Condition unknown", item.marketplace].filter(Boolean).join(" · "), "muted"));
   const v = item.valuation || {};
   if (v.valuation_available) {
@@ -81,7 +85,9 @@ function card(item) {
       " recent reviewed sale(s)","notice"));
     if (personal.sufficient) c.append(el("p","Personal estimated net "+money(personal.profit)+
       " · ROI "+personal.roi.toFixed(1)+"%"+(personal.candidate ? " · Meets targets" : ""),"good"));
-    else c.append(el("small","More matching evidence needed before personal ranking."));
+    else c.append(el("small",personal.shipping_unknown
+      ? "Delivery cost unknown; personal profit ranking withheld."
+      : "More matching evidence needed before personal ranking."));
   }
   const seen = new Date(item.last_seen_at);
   if (!Number.isNaN(seen.getTime())) c.append(el("small", "Last seen "+seen.toLocaleString("en-GB")));
@@ -262,9 +268,23 @@ async function scanInfo() {
   try {
     const r=await fetch("/scanner/status"); if (!r.ok) throw new Error();
     const s=await r.json();
-    $("scanInfo").textContent="Scan interval "+Math.round(s.scan_interval_seconds/60)+" minutes"+
-      (s.coverage_minutes ? " · Full search rotation about "+s.coverage_minutes+" minutes" : "")+
-      ". Availability depends on the host and eBay responses.";
+    const interval=Math.round(s.scan_interval_seconds/60);
+    if (!s.configured) {
+      $("scanInfo").textContent="Live scanning is disabled. Configure EBAY_CLIENT_ID and EBAY_CLIENT_SECRET.";
+    } else if (s.last_error) {
+      $("scanInfo").textContent="Last eBay scan failed: "+s.last_error;
+    } else if (!s.last_finished) {
+      $("scanInfo").textContent="Scanner configured; waiting for its first eBay scan.";
+    } else {
+      const finished=new Date(s.last_finished).toLocaleString("en-GB");
+      $("scanInfo").textContent="Last scan "+finished+" · screened "+s.last_results_received+
+        " eBay result(s) across "+s.last_searches_succeeded+" successful search(es) · "+
+        s.last_searches_failed+" failed, "+s.last_searches_skipped+" skipped · added "+
+        s.last_added+" new listing(s) · scan interval "+interval+" minutes"+
+        (s.last_partial_error ? " · Partial failures: "+s.last_partial_error : "")+
+        (s.coverage_minutes ? " · Full search rotation about "+s.coverage_minutes+" minutes" : "")+
+        ". Availability depends on the host and eBay responses.";
+    }
   } catch (_) { $("scanInfo").textContent="Scan schedule currently unavailable."; }
 }
 $("discoverTab").onclick=()=>{$("discover").hidden=false; $("saved").hidden=true;};

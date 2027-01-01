@@ -1,3 +1,5 @@
+"""Manual live eBay API smoke test; run with ``python check_ebay_connection.py``."""
+
 import os
 import base64
 import json

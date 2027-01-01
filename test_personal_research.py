@@ -32,6 +32,16 @@ class PersonalResearchTests(unittest.TestCase):
         self.assertEqual(a["count"], 2)
         self.assertFalse(a["candidate"])
 
+    def test_unknown_shipping_withholds_personal_profit_and_candidate(self):
+        self.row["shipping_unknown"] = True
+        assessment = personal_assessments(
+            [self.row], [self.sale(i) for i in range(1, 5)], self.costs, self.now
+        )["1"]
+        self.assertIsNone(assessment["profit"])
+        self.assertFalse(assessment["sufficient"])
+        self.assertFalse(assessment["candidate"])
+        self.assertTrue(assessment["shipping_unknown"])
+
     def test_parts_and_different_configurations_do_not_count(self):
         sales = [self.sale(1, title="Makita DHP482 stator"), self.sale(2, title="Makita DHP482 bare tool")]
         self.assertEqual(personal_assessments([self.row], sales, self.costs, self.now), {})

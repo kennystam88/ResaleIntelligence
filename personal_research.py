@@ -83,6 +83,20 @@ def personal_assessments(rows, sales, costs, now=None):
         estimate = valuation.get("median_price") or valuation.get("provisional_price")
         if estimate is None:
             continue
+        if row.get("shipping_unknown"):
+            results[str(item["id"])] = {
+                "count": valuation.get("sales_count", 0),
+                "recent": valuation.get("recent_sales_count", 0),
+                "estimate": estimate,
+                "profit": None,
+                "roi": None,
+                "maxBuy": None,
+                "sufficient": False,
+                "candidate": False,
+                "score": 0,
+                "shipping_unknown": True,
+            }
+            continue
         pricing = dict(selling_fee_rate=costs["fee"] / 100, postage_cost=costs["post"],
                        packaging_cost=costs["pack"], repair_cost=costs["repair"],
                        return_allowance=costs["returns"])

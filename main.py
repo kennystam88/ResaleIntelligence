@@ -16,7 +16,7 @@ from personal_research import personal_assessments
 
 from database import get_connection, initialise_database
 from ebay_scanner import get_scanner_status, run_scanner_forever, focused_mode
-from focused_search import focused_candidate
+from focused_search import focused_candidate, review_candidate
 from category_research import category_performance, model_research_links, research_url, RESEARCH_SAMPLES
 from ebay_notifications import router as ebay_notifications_router
 from sales_data import router as sales_data_router, _authorise
@@ -347,6 +347,7 @@ def build_opportunities(screening=None):
                 l.listing_created_at,
                 l.manual_details,
                 l.purchase_price,
+                l.shipping_cost,
                 l.condition,
                 l.is_demo,
                 p.category,
@@ -392,6 +393,7 @@ def build_opportunities(screening=None):
     screened = []
     excluded = 0
     outside_focus = 0
+    excluded_condition = 0
     focus = focused_mode()
     for item in listings:
         identity = identify_product(item["title"], item["condition"])
@@ -408,12 +410,17 @@ def build_opportunities(screening=None):
             continue
         if (focus and not item["is_demo"] and item["marketplace"] == "eBay UK"
                 and not focused_candidate(item["title"], identity, item["condition"])):
-            outside_focus += 1
-            continue
+            if review_candidate(item["title"], identity, item["condition"]):
+                outside_focus += 1
+                identity = {**identity, "outside_focused_model": True}
+            else:
+                excluded_condition += 1
+                continue
         screened.append((item, identity))
     if screening is not None:
         screening["excluded"] = excluded
         screening["outside_focus"] = outside_focus
+        screening["excluded_condition"] = excluded_condition
         screening["discovered"] = len(listings)
     listings = [item for item, identity in screened]
 
@@ -431,6 +438,7 @@ def build_opportunities(screening=None):
 
     for item, identity in screened:
         condition = assess_condition(item["condition"], item["title"])
+        shipping_unknown = item["marketplace"] == "eBay UK" and item["shipping_cost"] is None
 
         valuation = (
             valuations.get((item["product_id"], item["condition"], _listing_storage_capacity(item["title"])))
@@ -468,7 +476,7 @@ def build_opportunities(screening=None):
                 "sales_count": 0
             }
 
-        if resale is not None:
+        if resale is not None and not shipping_unknown:
             costs = dict(selling_fee_rate=rules.fee_rate, postage_cost=rules.postage,
                          packaging_cost=rules.packaging, repair_cost=rules.repairs,
                          return_allowance=rules.returns)
@@ -502,6 +510,18 @@ def build_opportunities(screening=None):
         )
         if profit is None and valuation.get("reason"):
             score["reasons"].append(valuation["reason"])
+
+        if shipping_unknown:
+            score.update(rating="REVIEW", eligible=False)
+            score["reasons"].append(
+                "Delivery cost is unknown; net profit and BUY eligibility are withheld."
+            )
+
+        if identity.get("outside_focused_model"):
+            score.update(rating="REVIEW", eligible=False)
+            score["reasons"].append(
+                "Outside the focused model list; verify the exact model and gather matching sale evidence."
+            )
 
         if score["eligible"] and not (identity.get("brand") and identity.get("model")
                 and title_matches_product(item["title"], item["brand"], item["model"])):
@@ -538,6 +558,7 @@ def build_opportunities(screening=None):
             },
             "resale": resale,
             "profit": profit,
+            "shipping_unknown": shipping_unknown,
             "profit_scenarios": scenarios,
             "demand": {"recent_sales": valuation.get("recent_sales_count", 0), "window_days": 90,
                        "note": "Recent comparable sales are a demand indicator, not time to sell."},
@@ -753,6 +774,8 @@ def opportunities_api(
             "model": item["model"],
             "marketplace": item["marketplace"],
             "purchase_price": item["purchase_price"],
+            "shipping_cost": item["shipping_cost"],
+            "shipping_unknown": row["shipping_unknown"],
             "resale_estimate": row["resale"],
             "valuation": valuation,
             "net_profit": profit["net_profit"] if profit else None,
@@ -1026,10 +1049,16 @@ def dashboard(view: str = "all"):
 
     else:
         scanner_message = (
-            f"eBay scanner configured · last scan added "
+            f"eBay scanner configured · last scan screened "
+            f"{status['last_results_received']} results across "
+            f"{status['last_searches_succeeded']} successful searches "
+            f"({status['last_searches_failed']} failed, {status['last_searches_skipped']} skipped) "
+            f"and added "
             f"{status['last_added']} listings · target buy price "
             f"£{status['min_price']:.0f}–£{status['max_price']:.0f}."
         )
+        if status["last_partial_error"]:
+            scanner_message += f" Partial search failures: {status['last_partial_error']}"
 
     html = f"""<!doctype html>
 <html>
@@ -1090,7 +1119,7 @@ Sold-price evidence is separate from active asking prices; do not treat an askin
 <p class="sub">Email alerts · {"Enabled" if email_status["enabled"] and email_status["configured"] else "Not active"}
 · <a href="/api/email-alerts/status">Email status</a></p>
 <p class="sub">{screening.get('excluded', 0)} accessory or component listings excluded from the shortlist.</p>
-<p class="sub">{screening.get('outside_focus', 0)} listings outside the focused model and condition criteria excluded.</p>
+<p class="sub">{screening.get('outside_focus', 0)} identified listings outside the focused model list held for review; {screening.get('excluded_condition', 0)} high-risk condition listings excluded.</p>
 <nav aria-label="Opportunity filters">
 <a href="/?view=all">All</a> · <a href="/?view=buy">BUY</a> ·
 <a href="/?view=review">Review</a> · <a href="/?view=identified">Identified models</a> ·

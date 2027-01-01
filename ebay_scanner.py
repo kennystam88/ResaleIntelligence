@@ -16,7 +16,7 @@ from database import get_connection
 from product_identifier import identify_product
 from listing_freshness import FRESHNESS_HOURS
 from workspace_data import saved_rules, load_workspace
-from focused_search import FOCUSED_TERMS, focused_candidate, focused_search_enabled
+from focused_search import FOCUSED_TERMS, focused_candidate, focused_search_enabled, review_candidate
 
 # Load local .env for direct scanner use; hosted environments use service env vars.
 load_dotenv()
@@ -26,12 +26,16 @@ TOKEN_URL = "https://api.ebay.com/identity/v1/oauth2/token"
 SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search"
 OAUTH_SCOPE = "https://api.ebay.com/oauth/api_scope"
 _STATUS = {"configured": False, "last_started": None, "last_finished": None,
-           "last_error": None, "last_added": 0, "total_added": 0}
+           "last_error": None, "last_partial_error": None, "last_added": 0,
+           "total_added": 0, "last_searches_succeeded": 0,
+           "last_searches_failed": 0, "last_searches_attempted": 0,
+           "last_searches_skipped": 0, "last_results_received": 0}
 _TOKEN = None
 _TOKEN_EXPIRES_AT = 0
 
 DEFAULT_SEARCH_TERMS = FOCUSED_TERMS
 FOCUSED_BATCH_SIZE = 20
+SEARCH_PAGE_SIZE = 200
 
 
 def scan_terms_for_cycle(terms, interval_seconds, now=None):
@@ -168,10 +172,20 @@ def _canonical_ebay_url(url):
 
 
 def _search_items(token, term, min_price, max_price):
-    params = {"q": term, "limit": "50", "filter": f"price:[{min_price}..{max_price}],priceCurrency:GBP"}
+    params = {
+        "q": term,
+        "limit": str(SEARCH_PAGE_SIZE),
+        "sort": "price",
+        "filter": f"price:[{min_price}..{max_price}],priceCurrency:GBP",
+    }
     response = _http_json(f"{SEARCH_URL}?{urlencode(params)}", headers={
         "Authorization": f"Bearer {token}", "X-EBAY-C-MARKETPLACE-ID": "EBAY_GB", "Accept": "application/json"})
-    return response.get("itemSummaries", [])
+    if not isinstance(response, dict):
+        raise RuntimeError("eBay search response was not a JSON object.")
+    items = response.get("itemSummaries", [])
+    if not isinstance(items, list):
+        raise RuntimeError("eBay search response contained an invalid itemSummaries value.")
+    return items
 
 
 def _get_or_create_product(connection, identity):
@@ -241,10 +255,23 @@ def scan_once():
         raise RuntimeError("Set EBAY_CLIENT_ID and EBAY_CLIENT_SECRET to enable live scanning.")
     if settings["min_price"] < 0 or settings["max_price"] <= settings["min_price"]:
         raise RuntimeError("eBay scan price limits are invalid.")
-    _STATUS["last_started"] = datetime.now(timezone.utc).isoformat()
+    _STATUS.update(
+        last_started=datetime.now(timezone.utc).isoformat(),
+        last_error=None,
+        last_partial_error=None,
+        last_searches_succeeded=0,
+        last_searches_failed=0,
+        last_searches_attempted=0,
+        last_searches_skipped=0,
+        last_results_received=0,
+    )
     seen_at = datetime.now(timezone.utc)
     token = _get_access_token(settings)
     added = 0
+    searches_succeeded = 0
+    searches_attempted = 0
+    search_errors = []
+    results_received = 0
     with closing(get_connection()) as connection:
         terms = settings["search_terms"]
         if focus:
@@ -255,7 +282,24 @@ def scan_once():
             terms = prioritise_researched_terms(terms, sales)
             terms = scan_terms_for_cycle(terms, settings["scan_interval_seconds"])
         for term in terms:
-            for item in _search_items(token, term, 0, settings["max_price"]):
+            searches_attempted += 1
+            try:
+                items = _search_items(token, term, 0, settings["max_price"])
+            except (RuntimeError, ValueError, TimeoutError) as error:
+                search_errors.append(f"{term}: {error}")
+                LOGGER.warning("eBay search failed for term %r: %s", term, error)
+                if isinstance(error, TimeoutError) or (
+                    isinstance(error, RuntimeError)
+                    and (
+                        "Could not reach eBay API:" in str(error)
+                        or re.search(r"\bHTTP (?:401|403|429|5\d\d)\b", str(error))
+                    )
+                ):
+                    break
+                continue
+            searches_succeeded += 1
+            results_received += len(items)
+            for item in items:
                 url, title = item.get("itemWebUrl"), item.get("title")
                 price_value = (item.get("price") or {}).get("value")
                 if not url or not title or price_value is None:
@@ -272,7 +316,8 @@ def scan_once():
                             shipping_values.append(float(value))
                     except (TypeError, ValueError):
                         continue
-                acquisition = item_price + (min(shipping_values) if shipping_values else 0.0)
+                shipping_cost = min(shipping_values) if shipping_values else None
+                acquisition = item_price + (shipping_cost or 0.0)
                 canonical_url = _canonical_ebay_url(url)
                 item_match = __import__("re").search(r"/itm/(\d+)", canonical_url)
                 if item_match:
@@ -297,15 +342,21 @@ def scan_once():
                 listing_created = item.get("itemCreationDate")
                 if existing:
                     record_listing_price(connection, existing["id"], acquisition, seen_at.isoformat())
-                in_budget = settings["min_price"] <= acquisition <= settings["max_price"]
+                in_budget = (
+                    item_price <= settings["max_price"]
+                    if shipping_cost is None
+                    else settings["min_price"] <= acquisition <= settings["max_price"]
+                )
                 if not in_budget:
                     if existing:
                         connection.execute("""UPDATE listings SET title=?, purchase_price=?,
-                            condition=?, listing_status='outside_budget', last_seen_at=?, ends_at=?, buying_options=?, location_label=?, seller_label=?, listing_created_at=? WHERE id=?""",
-                            (title, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label, seller_label, listing_created, existing["id"]))
+                            shipping_cost=?, condition=?, listing_status='outside_budget', last_seen_at=?, ends_at=?, buying_options=?, location_label=?, seller_label=?, listing_created_at=? WHERE id=?""",
+                            (title, acquisition, shipping_cost, condition, seen_at.isoformat(), ends_at, buying_options, location_label, seller_label, listing_created, existing["id"]))
                     continue
                 identity = identify_product(title, condition)
-                if focus and not focused_candidate(title, identity, condition):
+                if focus and not focused_candidate(title, identity, condition) and not review_candidate(
+                    title, identity, condition
+                ):
                     continue
                 product_id = _get_or_create_product(connection, identity)
                 if existing:
@@ -313,15 +364,28 @@ def scan_once():
                     # changed listing must not retain an obsolete product link.
                     connection.execute(
                         """UPDATE listings
-                           SET product_id=?, title=?, purchase_price=?, condition=?, listing_status='active', last_seen_at=?, ends_at=?, buying_options=?, location_label=?, seller_label=?, listing_created_at=?
+                           SET product_id=?, title=?, purchase_price=?, shipping_cost=?, condition=?, listing_status='active', last_seen_at=?, ends_at=?, buying_options=?, location_label=?, seller_label=?, listing_created_at=?
                            WHERE id=?""",
-                        (product_id, title, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label, seller_label, listing_created, existing["id"])
+                        (product_id, title, acquisition, shipping_cost, condition, seen_at.isoformat(), ends_at, buying_options, location_label, seller_label, listing_created, existing["id"])
                     )
                     continue
-                inserted = connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,condition,is_demo,last_seen_at,ends_at,buying_options,location_label,seller_label,listing_created_at) VALUES (?,?,?,?,?,?,0,?,?,?,?,?,?)",
-                    (product_id, "eBay UK", title, canonical_url, acquisition, condition, seen_at.isoformat(), ends_at, buying_options, location_label, seller_label, listing_created))
+                inserted = connection.execute("INSERT INTO listings (product_id,marketplace,title,listing_url,purchase_price,shipping_cost,condition,is_demo,last_seen_at,ends_at,buying_options,location_label,seller_label,listing_created_at) VALUES (?,?,?,?,?,?,?,0,?,?,?,?,?,?)",
+                    (product_id, "eBay UK", title, canonical_url, acquisition, shipping_cost, condition, seen_at.isoformat(), ends_at, buying_options, location_label, seller_label, listing_created))
                 record_listing_price(connection, inserted.lastrowid, acquisition, seen_at.isoformat())
                 added += 1
+        _STATUS.update(
+            last_searches_succeeded=searches_succeeded,
+            last_searches_failed=len(search_errors),
+            last_searches_attempted=searches_attempted,
+            last_searches_skipped=len(terms) - searches_attempted,
+            last_results_received=results_received,
+        )
+        if not searches_succeeded:
+            details = "; ".join(search_errors[:3])
+            raise RuntimeError(
+                f"All {searches_attempted} attempted eBay searches failed "
+                f"({len(terms) - searches_attempted} skipped). First errors: {details}"
+            )
         # Search results are capped, so absence only means the listing has not
         # been seen recently. It does not establish that the item has ended.
         connection.execute("""UPDATE listings SET listing_status='stale'
@@ -329,8 +393,22 @@ def scan_once():
             AND (last_seen_at IS NULL OR last_seen_at < ?)""",
             ((seen_at - timedelta(hours=FRESHNESS_HOURS)).isoformat(),))
         connection.commit()
-    _STATUS.update(last_finished=datetime.now(timezone.utc).isoformat(), last_added=added,
-                   total_added=_STATUS["total_added"] + added, last_error=None)
+    partial_error = None
+    if search_errors:
+        partial_error = (
+            f"{len(search_errors)} of {searches_attempted} attempted eBay searches failed"
+            f" ({len(terms) - searches_attempted} skipped): "
+            + "; ".join(search_errors[:3])
+        )
+    _STATUS.update(
+        last_finished=datetime.now(timezone.utc).isoformat(),
+        last_added=added,
+        total_added=_STATUS["total_added"] + added,
+        last_error=None,
+        last_partial_error=partial_error,
+    )
+    if partial_error:
+        LOGGER.warning("eBay scan completed with partial failures: %s", partial_error)
     return added
 
 
