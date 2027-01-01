@@ -39,7 +39,7 @@ class ResearchFallbackTests(unittest.TestCase):
         self, request_research, refresh, sync
     ):
         sync.return_value = {"status": "completed", "sales_imported": 0}
-        refresh.return_value = self.weak_valuation
+        refresh.side_effect = [self.weak_valuation, self.weak_valuation]
         request_research.return_value = {
             "model": "claude-sonnet-4-5",
             "content": [{"type": "text", "text": "No reliable sold evidence found."}],
@@ -48,7 +48,7 @@ class ResearchFallbackTests(unittest.TestCase):
         result = research_listing(self.listing, self.weak_valuation)
 
         sync.assert_called_once_with(self.listing)
-        refresh.assert_called_once_with(self.listing, self.weak_valuation)
+        self.assertEqual(refresh.call_count, 2)
         request_research.assert_called_once()
         self.assertEqual(result["status"], "ai_research_not_verified")
         self.assertEqual(result["sold_comps"]["sales_imported"], 0)
@@ -64,12 +64,12 @@ class ResearchFallbackTests(unittest.TestCase):
         self, request_research, refresh, sync
     ):
         sync.return_value = {"status": "completed", "sales_imported": 4}
-        refresh.return_value = self.strong_valuation
+        refresh.side_effect = [self.weak_valuation, self.strong_valuation]
 
         result = research_listing(self.listing, self.weak_valuation)
 
         sync.assert_called_once()
-        refresh.assert_called_once()
+        self.assertEqual(refresh.call_count, 2)
         request_research.assert_not_called()
         self.assertEqual(result["status"], "verified_sales_sufficient")
         self.assertFalse(result["claude_invoked"])
