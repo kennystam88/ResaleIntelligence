@@ -199,6 +199,18 @@ def research_listing(listing, valuation):
     SoldComps results are imported through its existing validation path. Claude output
     is returned as research only and is never written to completed_sales or valuation.
     """
+    valuation = _refresh_verified_evidence(listing, valuation)
+    if _enough_verified_evidence(valuation):
+        return {
+            "status": "verified_sales_sufficient",
+            "valuation": valuation,
+            "sold_comps": {"status": "not_needed"},
+            "claude_invoked": False,
+            "verified_sales_added_by_claude": 0,
+            "buy_score_changed": False,
+            "disclaimer": "Valuation uses verified completed-sale records only.",
+        }
+
     sold_comps = _try_sold_comps_sync(listing)
     valuation = _refresh_verified_evidence(listing, valuation)
 
