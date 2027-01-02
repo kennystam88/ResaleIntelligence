@@ -40,6 +40,9 @@ class _PostgresConnection:
     def _prepare(sql):
         statement = sql.strip().rstrip(";")
         is_insert = bool(re.match(r"^INSERT\s+INTO\s", statement, re.I))
+        # ai_research_cache is keyed by cache_key and has no id column to return.
+        if re.match(r"^INSERT\s+INTO\s+ai_research_cache\b", statement, re.I):
+            is_insert = False
         if is_insert and not re.search(r"\bRETURNING\b", statement, re.I):
             statement += " RETURNING id"
         return statement.replace("?", "%s"), is_insert

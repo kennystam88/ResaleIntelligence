@@ -302,6 +302,23 @@ def health_check():
     return {"status": "ok", "application": "Resale Intelligence"}
 
 
+def database_backend():
+    """Which kind of database is in use. Never exposes the address or password."""
+    url = os.getenv("DATABASE_URL", "").strip()
+    if not url:
+        return {"database_type": "sqlite", "database_host": "local file"}
+    host = urlsplit(url).hostname or ""
+    if host.endswith(".neon.tech"):
+        provider = "neon"
+    elif "supabase" in host:
+        provider = "supabase"
+    elif host.startswith("dpg-") or host.endswith(".render.com"):
+        provider = "render"
+    else:
+        provider = "other"
+    return {"database_type": "postgresql", "database_host": provider}
+
+
 @app.get("/ready")
 def readiness_check():
     """Readiness check: the application can reach its configured database."""
@@ -311,7 +328,7 @@ def readiness_check():
     except Exception as error:
         logger.error("READINESS_CHECK_FAILED database_connection_failed: %s", type(error).__name__)
         raise HTTPException(status_code=503, detail="Database unavailable.") from error
-    return {"status": "ready", "database": "connected"}
+    return {"status": "ready", "database": "connected", **database_backend()}
 
 
 @app.get("/scanner/status")
