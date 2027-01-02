@@ -1,12 +1,20 @@
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+import database
 from claude_research import research_listing
 
 
 class ResearchFallbackTests(unittest.TestCase):
     def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        patcher = patch.object(database, "DATABASE_PATH", Path(directory.name) / "t.db")
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.listing = {
             "id": 12,
             "product_id": 34,

@@ -115,11 +115,12 @@ def _initialise_sqlite(connection):
         FOREIGN KEY (listing_id) REFERENCES listings(id))""")
     cursor.execute("""CREATE TABLE IF NOT EXISTS sold_collection_runs (
         id TEXT PRIMARY KEY, product_id BIGINT NOT NULL, status TEXT NOT NULL,
-        imported INTEGER DEFAULT 0, started_at TEXT NOT NULL
+        imported INTEGER DEFAULT 0, started_at TEXT NOT NULL, reason TEXT
     )""")
     cursor.execute("""CREATE TABLE IF NOT EXISTS email_alert_runs (
         id TEXT PRIMARY KEY, status TEXT NOT NULL, started_at TEXT NOT NULL
     )""")
+    cursor.execute("CREATE TABLE IF NOT EXISTS ai_research_cache (cache_key TEXT PRIMARY KEY, created_at TEXT NOT NULL, payload TEXT NOT NULL)")
     cursor.execute("""CREATE TABLE IF NOT EXISTS email_alert_items (
         id TEXT PRIMARY KEY, run_id TEXT NOT NULL
     )""")
@@ -172,6 +173,7 @@ def _initialise_sqlite(connection):
         processing_status TEXT DEFAULT 'received'
     )""")
 
+    _ensure_sqlite_column(cursor, "sold_collection_runs", "reason", "TEXT")
     _ensure_sqlite_column(cursor, "listings", "is_demo", "INTEGER DEFAULT 0")
     _ensure_sqlite_column(cursor, "listings", "shipping_cost", "REAL")
     _ensure_sqlite_column(cursor, "listings", "last_seen_at", "TEXT")
@@ -197,12 +199,13 @@ def _initialise_postgres(connection):
         """CREATE TABLE IF NOT EXISTS email_alert_runs (
             id TEXT PRIMARY KEY, status TEXT NOT NULL, started_at TEXT NOT NULL
         )""",
+        "CREATE TABLE IF NOT EXISTS ai_research_cache (cache_key TEXT PRIMARY KEY, created_at TEXT NOT NULL, payload TEXT NOT NULL)",
         """CREATE TABLE IF NOT EXISTS email_alert_items (
             id TEXT PRIMARY KEY, run_id TEXT NOT NULL
         )""",
         """CREATE TABLE IF NOT EXISTS sold_collection_runs (
             id TEXT PRIMARY KEY, product_id BIGINT NOT NULL, status TEXT NOT NULL,
-            imported INTEGER DEFAULT 0, started_at TEXT NOT NULL
+            imported INTEGER DEFAULT 0, started_at TEXT NOT NULL, reason TEXT
         )""",
         """CREATE TABLE IF NOT EXISTS products (
             id BIGSERIAL PRIMARY KEY, brand TEXT, model TEXT, category TEXT,
@@ -269,11 +272,12 @@ def _initialise_postgres(connection):
             SELECT table_name, column_name
             FROM information_schema.columns
             WHERE table_schema = current_schema()
-              AND table_name IN ('listings', 'profit_calculations')
+              AND table_name IN ('listings', 'profit_calculations', 'sold_collection_runs')
             """
         ).fetchall()
     }
     required_columns = (
+        ("sold_collection_runs", "reason", "TEXT"),
         ("listings", "is_demo", "INTEGER DEFAULT 0"),
         ("listings", "shipping_cost", "DOUBLE PRECISION"),
         ("listings", "last_seen_at", "TEXT"),

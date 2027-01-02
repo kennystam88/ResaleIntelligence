@@ -12,6 +12,12 @@ def collection_enabled():
     return os.getenv("SOLD_COLLECTION_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def failure_reason(error):
+    """Short reason safe to show publicly: never the provider's response body."""
+    detail = getattr(error, "detail", None)
+    return detail.split(":")[0][:150] if isinstance(detail, str) else type(error).__name__
+
+
 def collect_once(queue_factory, now=None):
     """Attempt at most one provider search per UTC day, across all instances."""
     if not collection_enabled():
@@ -40,19 +46,19 @@ def collect_once(queue_factory, now=None):
     try:
         result = _sync_product_sales(candidate["product_id"], 25, api_key, candidate["query"],
                                      target_capacity=candidate.get("storage_capacity_gb"))
-        status, imported = "completed", result["sales_imported"]
-    except Exception:
-        status, imported = "failed", 0
+        status, imported, reason = "completed", result["sales_imported"], None
+    except Exception as error:
+        status, imported, reason = "failed", 0, failure_reason(error)
     with closing(get_connection()) as connection:
-        connection.execute("UPDATE sold_collection_runs SET status=?, imported=? WHERE id=?",
-                           (status, imported, day))
+        connection.execute("UPDATE sold_collection_runs SET status=?, imported=?, reason=? WHERE id=?",
+                           (status, imported, reason, day))
         connection.commit()
-    return {"status": status, "imported": imported}
+    return {"status": status, "imported": imported, "reason": reason}
 
 
 def collection_status():
     with closing(get_connection()) as connection:
-        last = connection.execute("SELECT id, status, imported, started_at FROM sold_collection_runs "
+        last = connection.execute("SELECT id, status, imported, started_at, reason FROM sold_collection_runs "
                                   "ORDER BY started_at DESC LIMIT 1").fetchone()
     return {"enabled": collection_enabled(), "provider_configured": bool(os.getenv("SOLDCOMPS_API_KEY", "").strip()),
             "daily_search_limit": 1, "maximum_credits_per_search": 45,

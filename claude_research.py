@@ -1,5 +1,7 @@
 """On-demand sold-price research with a strict verified/AI evidence boundary."""
+import hashlib
 import json
+import logging
 import os
 from contextlib import closing
 
@@ -9,6 +11,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from fastapi import HTTPException
+
+logger = logging.getLogger(__name__)
 
 
 ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages"
@@ -134,7 +138,7 @@ def _try_sold_comps_sync(listing):
             """INSERT INTO sold_collection_runs (id, product_id, status, imported, started_at)
                VALUES (?, ?, 'running', 0, ?)
                ON CONFLICT (id) DO UPDATE SET
-                   status='running', imported=0, started_at=excluded.started_at
+                   status='running', imported=0, reason=NULL, started_at=excluded.started_at
                WHERE sold_collection_runs.started_at < ?""",
             (attempt_id, product_id, now.isoformat(), cutoff),
         )
@@ -161,8 +165,9 @@ def _try_sold_comps_sync(listing):
         # Keep the attempt in the cooldown window: a timeout may have been
         # charged by the provider even if its response did not reach this app.
         with closing(get_connection()) as connection:
-            connection.execute("UPDATE sold_collection_runs SET status='failed', imported=0 WHERE id=?",
-                               (attempt_id,))
+            from sold_collection import failure_reason
+            connection.execute("UPDATE sold_collection_runs SET status='failed', imported=0, reason=? WHERE id=?",
+                               (failure_reason(error), attempt_id))
             connection.commit()
         detail = error.detail if isinstance(error, HTTPException) else str(error)
         return {"status": "failed", "reason": str(detail)[:300]}
@@ -184,21 +189,25 @@ def _refresh_verified_evidence(listing, fallback_valuation):
     capacity = extract_storage_capacity(listing.get("title") or "")
     workspace = load_workspace()["workspace"]
     key = (int(product_id), listing.get("condition"), capacity)
+    excluded = set(workspace.get("excluded_evidence", []))
     valuation = get_market_valuations(
         [key],
-        excluded_sale_ids=set(workspace.get("excluded_evidence", [])),
+        excluded_sale_ids=excluded,
         approved_sale_ids=set(workspace.get("approved_evidence", [])),
     ).get(key, fallback_valuation)
 
     with closing(get_connection()) as connection:
         rows = connection.execute(
-            """SELECT title, sale_price, condition, sold_at
+            """SELECT id, title, sale_price, condition, sold_at
                FROM completed_sales
                WHERE product_id=? AND verified=1
-               ORDER BY sold_at DESC LIMIT 8""",
+               ORDER BY sold_at DESC""",
             (product_id,),
         ).fetchall()
-    listing["verified_sales"] = [dict(row) for row in rows]
+    listing["verified_sales"] = [
+        {name: row[name] for name in ("title", "sale_price", "condition", "sold_at")}
+        for row in rows if row["id"] not in excluded
+    ][:8]
     return valuation
 
 
@@ -234,6 +243,38 @@ def _format_claude_response(payload):
         "buy_score_changed": False,
         "disclaimer": "AI web research is not verified sold evidence and does not change valuation or BUY eligibility.",
     }
+
+
+def _cache_key(listing):
+    fields = [listing.get(name) for name in ("id", "title", "condition", "purchase_price")]
+    return hashlib.sha256(json.dumps(fields, default=str).encode("utf-8")).hexdigest()
+
+
+def _cached_research(key):
+    """Return a Claude answer from the last 24 hours, so repeat presses are not billed."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    try:
+        with closing(get_connection()) as connection:
+            row = connection.execute(
+                "SELECT payload FROM ai_research_cache WHERE cache_key=? AND created_at>=?", (key, cutoff)
+            ).fetchone()
+        return json.loads(row["payload"]) if row else None
+    except Exception:
+        logger.warning("AI research cache could not be read")
+        return None
+
+
+def _store_research(key, result):
+    try:
+        with closing(get_connection()) as connection:
+            connection.execute(
+                """INSERT INTO ai_research_cache (cache_key, created_at, payload) VALUES (?, ?, ?)
+                   ON CONFLICT (cache_key) DO UPDATE SET created_at=excluded.created_at, payload=excluded.payload""",
+                (key, datetime.now(timezone.utc).isoformat(), json.dumps(result)),
+            )
+            connection.commit()
+    except Exception:
+        logger.warning("AI research cache could not be written")
 
 
 def research_listing(listing, valuation):
@@ -281,8 +322,14 @@ def research_listing(listing, valuation):
             "disclaimer": "No resale valuation or BUY eligibility is inferred from AI research.",
         }
 
-    result = _format_claude_response(_request_research(listing, valuation))
+    key = _cache_key(listing)
+    result = _cached_research(key)
+    cached = result is not None
+    if not cached:
+        result = _format_claude_response(_request_research(listing, valuation))
+        _store_research(key, result)
+    result["cached"] = cached
     result["valuation"] = valuation
     result["sold_comps"] = sold_comps
-    result["claude_invoked"] = True
+    result["claude_invoked"] = not cached
     return result

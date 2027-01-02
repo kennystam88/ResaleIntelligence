@@ -4,6 +4,8 @@ import asyncio
 import logging
 import os
 import re
+import time
+from collections import deque
 from urllib.parse import urlsplit
 from contextlib import closing
 from html import escape
@@ -944,9 +946,23 @@ class PersonalResearchInput(BaseModel):
     costs: PersonalCosts
 
 
+_assessment_calls = deque()
+
+
+def _limit_assessments(limit=20, window=60):
+    """The Discover page calls this without a token, so cap how often it can run."""
+    now = time.monotonic()
+    while _assessment_calls and now - _assessment_calls[0] >= window:
+        _assessment_calls.popleft()
+    if len(_assessment_calls) >= limit:
+        raise HTTPException(status_code=429, detail="Too many requests. Try again in a minute.")
+    _assessment_calls.append(now)
+
+
 @app.post("/api/personal-assessments")
 def personal_assessments_api(data: PersonalResearchInput):
     """Calculate personal scenarios without recording them as verified sales."""
+    _limit_assessments()
     return {"assessments": personal_assessments(
         build_opportunities(), [s.model_dump() for s in data.sales], data.costs.model_dump()
     )}
@@ -961,6 +977,11 @@ def dashboard(view: str = "all"):
     sold_status = collection_status()
     freshness = freshness_summary()
     email_status = email_alert_status()
+    last_run = sold_status.get("last_run") or {}
+    last_run_text = (
+        escape(f" · Last run: {last_run['status']}" + (f" ({last_run['reason']})" if last_run.get("reason") else ""))
+        if last_run else ""
+    )
     display_rules = saved_rules() or BuyingRules()
 
     real_count = sum(
@@ -1176,7 +1197,7 @@ Sold-price evidence is separate from active asking prices; do not treat an askin
 {('<p>No listings currently pass the BUY checks.</p>' if not top_bargains else '')}
 <h2>Opportunity assessment</h2>
 <p><a href="/evidence">Research sold-price evidence</a> · <a href="/research">Category performance and eBay Product Research</a></p>
-<p class="sub">Automatic sold collection · {"Enabled" if sold_status["enabled"] and sold_status["provider_configured"] else "Not active"}
+<p class="sub">Automatic sold collection · {"Enabled" if sold_status["enabled"] and sold_status["provider_configured"] else "Not active"}{last_run_text}
 · <a href="/api/sold-collection/status">Collection status</a></p>
 <p class="sub">Email alerts · {"Enabled" if email_status["enabled"] and email_status["configured"] else "Not active"}
 · <a href="/api/email-alerts/status">Email status</a></p>
